@@ -1,6 +1,6 @@
 flowchart LR
   client([Cliente]) -->|HTTP/HTTPS + X-API-Key| waf
-  subgraph aws [AWS sa-east-1]
+  subgraph aws [AWS us-east-1]
     waf[AWS WAF<br/>só prod] --> alb
     subgraph vpc [VPC 2 AZs]
       subgraph pub [Subnets públicas]

@@ -5,7 +5,7 @@
 
 ## Contexto
 
-Separação de ambientes pontua no case, mas dois ambientes aplicados dobram o custo (~US$ 150 + ~US$ 273 por mês, estimativa em `docs/custo-finops.md`).
+Separação de ambientes pontua no case, mas dois ambientes aplicados dobram o custo (~US$ 92 + ~US$ 162 por mês em `us-east-1`, estimativa em `docs/custo-finops.md`).
 
 ## Decisão
 

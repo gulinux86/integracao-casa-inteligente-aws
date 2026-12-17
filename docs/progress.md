@@ -88,6 +88,12 @@
 - **Feito**: runtime `gcr.io/distroless/cc-debian13:nonroot` com JRE 21 do `jlink`; teste de inicialização do contêiner no CI; gate do `trivy image` em HIGH e CRITICAL; ADR 006 atualizado.
 - **Verificado** (pipeline do PR, 2026-12-17): `trivy image` com 0 achados nos 14 pacotes do sistema e em todos os jars; `/health` 200 e `/dispositivos` 503 com o parceiro inacessível, com raiz somente leitura e sem capabilities; hadolint, testes e demais checks verdes. Antes da mudança: 9 CVEs HIGH (`libexpat1`, `libuuid1`).
 
+## Mudança 10: região `us-east-1` e `sub` imutável do OIDC (`m10-regiao-us-east-1-e-sub-imutavel`)
+
+- **Feito**: trust das roles com os dois formatos de `sub`; região padrão `us-east-1` (bootstrap, ambientes, `backend.hcl`, workflows); ADR 022 substitui o ADR 003; custo, runbook, arquitetura e diagrama atualizados.
+- **Aplicado na AWS**: trust das roles atualizado; bucket de state recriado em `us-east-1` (o de `sa-east-1`, vazio, foi apagado); secret `TF_STATE_BUCKET` atualizado.
+- **Verificado**: o primeiro `terraform-deploy` falhou com `Not authorized to perform sts:AssumeRoleWithWebIdentity` (formato imutável do `sub`), sem criar nada; a reexecução foi cancelada antes de começar quando a região mudou. `terraform plan` real do dev em `us-east-1`: 72 recursos em `us-east-1a` e `us-east-1b`. Nenhum recurso do projeto em `sa-east-1` (Resource Groups Tagging API).
+
 ## Estado final
 
-As 9 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
+As 10 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.

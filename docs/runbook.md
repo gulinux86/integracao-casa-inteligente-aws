@@ -5,7 +5,7 @@ Procedimentos para os incidentes mais prováveis. Os alarmes do CloudWatch apont
 ## Antes de começar
 
 ```bash
-export AWS_REGION=sa-east-1
+export AWS_REGION=us-east-1
 ENV=dev                                   # ou prod
 P=casa-inteligente-$ENV
 CLUSTER=$P-cluster; SERVICE=$P-service

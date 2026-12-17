@@ -4,7 +4,7 @@
 Estimativa de custo mensal com fontes e datas e recomendações de FinOps.
 ## Requirements
 ### Requirement: Estimativa com fonte e data
-`docs/custo-finops.md` DEVE (SHALL) estimar o custo mensal do dev e do prod por recurso, com fórmula, premissas, fonte e data de cada preço, todos marcados como estimativa, e a diferença para `us-east-1`.
+`docs/custo-finops.md` DEVE (SHALL) estimar o custo mensal do dev e do prod por recurso, com fórmula, premissas, fonte e data de cada preço, todos marcados como estimativa, com o total na região padrão `us-east-1` e a comparação com `sa-east-1`.
 
 #### Scenario: Conferência de um número
 - **WHEN** o avaliador quer conferir o custo do NAT

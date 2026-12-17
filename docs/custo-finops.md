@@ -63,7 +63,9 @@
 | Dashboards | 2 por conta, dentro do nível gratuito de dashboards do CloudWatch | idem |
 | CMK | não (`use_customer_managed_kms = false`) | não |
 
-## Estimativa mensal em `sa-east-1` (padrão)
+## Estimativa mensal detalhada em `sa-east-1`
+
+A região padrão agora é `us-east-1` (ADR 022); os totais dela estão na seção seguinte. A tabela detalhada abaixo foi montada para `sa-east-1` e serve de referência da composição do custo, que é a mesma nas duas regiões.
 
 Fórmula geral: preço unitário × quantidade × 730 h (itens por hora) ou × volume (itens por GB/chamada).
 
@@ -86,9 +88,9 @@ Fórmula geral: preço unitário × quantidade × 730 h (itens por hora) ou × v
 
 **Leitura**: no dev, **NAT + ALB + IPv4 somam ~US$ 104 (69%)**, e só ~US$ 31 são computação. O custo é dominado por recursos fixos de rede, não pelo serviço.
 
-## Diferença para `us-east-1`
+## Estimativa em `us-east-1` (região padrão)
 
-Com as mesmas premissas: **dev ~US$ 92** e **prod ~US$ 162**, cerca de **39% e 41% mais barato**. Fargate (~42% mais barato por vCPU), NAT (~52%) e ALB (~34%) explicam quase tudo. `sa-east-1` foi mantida pela latência até a API brasileira e pela residência dos dados (ADR 003); trocar de região é mudar `region` e o bucket de state.
+Com as mesmas premissas: **dev ~US$ 92** e **prod ~US$ 162** por mês, cerca de **39% e 41% mais barato** que em `sa-east-1`. Fargate (~42% mais barato por vCPU), NAT (~52%) e ALB (~34%) explicam quase tudo. Por isso a região padrão passou a ser `us-east-1` (ADR 022); trocar de região é mudar `region`, o `backend.hcl` e o bucket de state.
 
 ## Recomendações de FinOps
 

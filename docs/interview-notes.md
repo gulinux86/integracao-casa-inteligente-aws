@@ -24,7 +24,7 @@
 7. **A role de deploy pode virar admin?** Não: escrita só em recursos com prefixo/tag do projeto; `CreateRole`/`PutRolePolicy` exigem o permissions boundary; sem `AttachRolePolicy`; `PassRole` só para `ecs-tasks` e `vpc-flow-logs` (ADR 007).
 8. **Por que retry não piora uma queda do parceiro?** No máximo 3 tentativas, só idempotente, só 5xx/timeout, backoff exponencial com jitter, e o circuit breaker por dentro do retry corta tudo quando a taxa de falha passa de 50%.
 9. **De onde vem o SLO de 99,5% e por que ele depende do parceiro?** 216 min de budget por mês; serviços em série multiplicam disponibilidade, então não dá para prometer mais que o parceiro. Burn rate 14,4x (1h e 5min) pagina, 6x (6h e 30min) abre ticket.
-10. **Onde está o dinheiro?** No dev, ~69% é NAT + ALB + IPv4 (fixo por hora). Ações: 1 NAT fora do prod, destruir o dev fora de uso, ARM64 (~20% no Fargate), retenção curta de logs. `sa-east-1` custa ~40% mais que `us-east-1`; mantida por latência e residência.
+10. **Onde está o dinheiro?** No dev, ~69% é NAT + ALB + IPv4 (fixo por hora). Ações: 1 NAT fora do prod, destruir o dev fora de uso, ARM64 (~20% no Fargate), retenção curta de logs. A região é `us-east-1` (ADR 022): ~40% mais barata que `sa-east-1`, ao custo de latência maior até o parceiro e dados fora do Brasil.
 
 ## Treino de incidente ao vivo: os três primeiros comandos
 
