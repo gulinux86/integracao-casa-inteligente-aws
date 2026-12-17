@@ -11,7 +11,7 @@ Serviço Java 21 / Spring Boot que expõe `GET /dispositivos` (lista de disposit
 | `infra/bootstrap` | Bucket de state, roles OIDC do GitHub, permissions boundary (state local) |
 | `infra/modules` | `network`, `ecr`, `alb`, `ecs-service`, `secrets`, `observability`, `waf` |
 | `infra/envs/{dev,prod}` | Raízes por ambiente |
-| `.github/workflows` | `ci.yml`, `infra-plan.yml`, `deploy.yml` |
+| `.github/workflows` | `ci.yml`, `terraform-plan.yml`, `terraform-deploy.yml`, `security-scan.yml`, `lint.yml` e os reutilizáveis `_terraform-validate.yml`, `_security-scan.yml` (mesmo modelo do `eks-terraform`) |
 | `docs/` | Arquitetura, ADRs, runbook, SLO, custo, troca do token, post-mortem simulado |
 | `openspec/` | Especificações e histórico das 7 mudanças |
 

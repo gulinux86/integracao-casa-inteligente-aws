@@ -49,8 +49,8 @@ variable "noncurrent_version_retention_days" {
   default     = 90
 }
 
-variable "deploy_environment_name" {
-  description = "Nome do environment do GitHub que pode assumir a role de deploy."
-  type        = string
-  default     = "production"
+variable "deploy_environment_names" {
+  description = "Environments do GitHub cujos jobs podem assumir a role de deploy."
+  type        = list(string)
+  default     = ["dev", "prod"]
 }

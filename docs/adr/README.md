@@ -24,3 +24,4 @@ Formato: contexto, decisão, alternativas consideradas, consequências. Status p
 | [018](018-blue-green-nao-implementado.md) | Blue/green com CodeDeploy não implementado | aceito |
 | [019](019-ambientes-dev-e-prod.md) | Ambientes dev e prod como raízes separadas | aceito |
 | [020](020-idioma.md) | Documentação em português, código em inglês | aceito |
+| [021](021-pipeline-modelo-eks-terraform.md) | Pipeline no modelo do `eks-terraform`: deploy manual por ambiente | aceito |

@@ -13,7 +13,7 @@ O case pede deploy automatizado com estratégia de rollback e poucos passos manu
 - `wait_for_steady_state = true`: o `terraform apply` falha se o rollout falhar.
 - Smoke test no workflow: `aws ecs wait services-stable`, revisão primária igual à do plan com `rolloutState = COMPLETED`, `/health` = 200.
 - Se o apply ou o smoke test falhar, o workflow chama `aws ecs update-service --task-definition <anterior>` e termina com erro explícito.
-- Aprovação humana via environment `production` entre o plan e o apply, e o apply usa **o plan salvo** (o que foi aprovado é o que roda).
+- Deploy só por disparo manual, com aprovação humana no environment `prod` antes do job começar; o apply usa **o plan salvo** gerado no mesmo job.
 
 ## Alternativas consideradas
 

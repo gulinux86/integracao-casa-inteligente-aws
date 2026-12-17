@@ -22,7 +22,7 @@ Manter o deploy rolling com circuit breaker, smoke test e rollback pelo workflow
 1. No módulo `alb`: segundo target group (`-green`) e listener de teste (ex.: 8443) restrito a CIDRs internos.
 2. No módulo `ecs-service`: `deployment_controller { type = "CODE_DEPLOY" }`, `lifecycle { ignore_changes = [task_definition, load_balancer] }`, remover `deployment_circuit_breaker` (não se aplica ao CodeDeploy).
 3. Novo módulo `codedeploy`: `aws_codedeploy_app` (ECS), `aws_codedeploy_deployment_group` com `blue_green_deployment_config` (`ECSAllAtOnce` ou `ECSCanary10Percent5Minutes`), `auto_rollback_configuration` em `DEPLOYMENT_FAILURE` e `DEPLOYMENT_STOP_ON_ALARM`, e `alarm_configuration` com os alarmes de 5xx, latência p95 e hosts não saudáveis da Mudança 05.
-4. No `deploy.yml`: registrar a task definition nova (`aws ecs register-task-definition`), gerar `appspec.yaml` e chamar `aws deploy create-deployment`; o smoke test passa a rodar no listener de teste antes da troca (hook `AfterAllowTestTraffic`).
+4. No `terraform-deploy.yml`: registrar a task definition nova (`aws ecs register-task-definition`), gerar `appspec.yaml` e chamar `aws deploy create-deployment`; o smoke test passa a rodar no listener de teste antes da troca (hook `AfterAllowTestTraffic`).
 5. A role de deploy ganha `codedeploy:*` no application do projeto e `iam:PassRole` para a role do CodeDeploy.
 
 Gatilhos para migrar: mais tráfego (canário vale mais), exigência de validação antes de expor ao usuário, ou deploys que mudam esquema/contrato e precisam de troca atômica.

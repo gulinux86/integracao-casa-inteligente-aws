@@ -98,7 +98,7 @@ aws ec2 describe-nat-gateways --filter Name=tag:project,Values=casa-inteligente 
 
 ## 3. Deploy falhou e voltou por rollback
 
-**Sintoma**: execução do `deploy.yml` vermelha, com "Rollback executado" no resumo, **ou** o próprio ECS desfez o deploy (circuit breaker de deployment) e o `terraform apply` falhou esperando estabilidade.
+**Sintoma**: execução do `terraform-deploy.yml` vermelha, com "Rollback executado" no resumo, **ou** o próprio ECS desfez o deploy (circuit breaker de deployment) e o `terraform apply` falhou esperando estabilidade.
 
 **Alarmes**: geralmente nenhum, porque o rollback protege o tráfego. Pode haver `tasks-below-desired` ou `unhealthy-hosts` durante a tentativa.
 

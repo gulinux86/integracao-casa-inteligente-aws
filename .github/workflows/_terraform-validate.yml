@@ -1,0 +1,71 @@
+# Formatação, validade e lint do Terraform, sem credencial.
+#
+# Roda ANTES de qualquer job assumir uma role da AWS. `validate` com `-backend=false` não
+# precisa de credencial, state nem rede: confere se o HCL faz parse, se os tipos batem e se
+# toda referência resolve. Código que falha aqui falharia no plan também, depois de ter
+# assumido uma role à toa.
+#
+# Chamado pelo terraform-plan.yml (pull requests) e pelo terraform-deploy.yml (gate antes
+# do apply), para que os dois caminhos rodem exatamente as mesmas verificações.
+name: _terraform-validate
+
+on:
+  workflow_call:
+    inputs:
+      roots:
+        description: Lista JSON das raízes Terraform a validar, por exemplo '["infra/envs/dev"]'.
+        type: string
+        required: true
+      # Versão exata, não faixa: plan e apply precisam rodar o mesmo binário. Ao trocar,
+      # troque todas as ocorrências juntas: grep -rn 'terraform-version' .github/
+      terraform-version:
+        type: string
+        required: false
+        default: "1.17.3"
+
+permissions:
+  contents: read
+
+env:
+  TFLINT_VERSION: "v0.64.0"
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        root: ${{ fromJson(inputs.roots) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ inputs.terraform-version }}
+          terraform_wrapper: false
+
+      # O repositório inteiro, não só esta raiz: os módulos compartilhados também contam.
+      - name: terraform fmt
+        run: terraform fmt -check -recursive infra
+
+      # -backend=false é o que mantém este job sem credencial.
+      - name: terraform init (sem backend)
+        run: terraform -chdir="${{ matrix.root }}" init -backend=false -input=false
+
+      - name: terraform validate
+        run: terraform -chdir="${{ matrix.root }}" validate -no-color
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # só para baixar o plugin sem limite de taxa
+          ROOT: ${{ matrix.root }}
+        run: |
+          tflint --init --config "$PWD/.tflint.hcl"
+          tflint --chdir="$ROOT" --call-module-type=local --config "$PWD/.tflint.hcl" --format compact

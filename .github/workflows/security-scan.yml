@@ -1,0 +1,28 @@
+name: security-scan
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".trivyignore.yaml"
+      - ".github/workflows/security-scan.yml"
+      - ".github/workflows/_security-scan.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: security-scan-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    uses: ./.github/workflows/_security-scan.yml
+    with:
+      # Ligue a variável de repositório CODE_SCANNING_ENABLED quando o code scanning estiver
+      # disponível (repositório público ou com GitHub Advanced Security).
+      upload-sarif: ${{ vars.CODE_SCANNING_ENABLED == 'true' }}

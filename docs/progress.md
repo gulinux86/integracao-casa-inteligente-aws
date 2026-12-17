@@ -71,6 +71,18 @@
   - `openspec validate --specs`: 21 specs válidas. `actionlint`: 0 achados.
 - **Correção**: a contagem de HIGH da imagem foi refeita (9 CVEs em 2 pacotes do sistema, todas sem correção publicada; 0 CRITICAL).
 
+## Mudança 08: pipeline no modelo do `eks-terraform` (`m08-pipeline-padrao-eks-terraform`)
+
+- **Feito**: `terraform-deploy.yml` (só `workflow_dispatch`, `dev` ou `prod`, gates `test`/`validate`/`security`, job único com environment, ECR no primeiro deploy, build só se a imagem não existe, plan salvo, smoke test e rollback); `terraform-plan.yml`; `_terraform-validate.yml`, `_security-scan.yml`, `security-scan.yml`, `lint.yml`; `ci.yml` com `upload-sarif`; `deploy.yml` e `infra-plan.yml` removidos; `backend.hcl` por ambiente; bootstrap com trust por environment e política de deploy em duas partes; ADR 021.
+- **Aplicado na AWS (bootstrap)**: bucket de state, roles de plan e deploy, políticas `compute` e `support`, boundary. O provedor OIDC já existia na conta (`create_github_oidc_provider = false`). O primeiro apply falhou na política única (limite de 6.144 caracteres), o que motivou a divisão.
+- **Configurado no GitHub**: repositório público; secrets `AWS_PLAN_ROLE_ARN`, `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`; variável `CODE_SCANNING_ENABLED`; environments `dev` e `prod` restritos à `main`, `prod` com revisor obrigatório; proteção da `main`.
+- **Verificado**:
+  - `actionlint`: 0 achados. `terraform fmt -check` e `validate` (bootstrap, dev, prod): ok.
+  - `terraform plan` real do dev com o backend novo e credencial de leitura: 72 recursos a criar, sem erro.
+  - Trust da role de deploy conferido na AWS: só `environment:dev` e `environment:prod`.
+  - `gitleaks` no histórico e nos arquivos antes de tornar o repositório público: nenhum vazamento; o ID da conta não está em nenhum arquivo.
+- **Falta (usuário)**: disparar o `terraform-deploy` no dev, cadastrar token e API key e capturar as evidências.
+
 ## Estado final
 
-Todas as 7 mudanças implementadas, verificadas sem credenciais AWS, arquivadas e commitadas localmente (sem push). O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
+As 8 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.

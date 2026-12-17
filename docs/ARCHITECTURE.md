@@ -80,8 +80,8 @@ Security groups: ALB aceita 80 (e 443 com certificado) da internet e só fala co
 
 | Identidade | Pode | Não pode |
 |---|---|---|
-| Role `casa-inteligente-github-plan` (OIDC, só `pull_request`) | ler a conta (`ReadOnlyAccess`), gravar só `*.tflock` no bucket de state | ler valores de segredo ou parâmetro (Deny explícito), ler objetos fora do bucket de state, escrever |
-| Role `casa-inteligente-github-deploy` (OIDC, só `main` e environment `production`) | criar/alterar recursos com prefixo `casa-inteligente-<env>-` ou tag `project=casa-inteligente`; push no ECR do projeto | ler ou gravar valor de segredo (Deny); criar role sem o permissions boundary; anexar políticas gerenciadas (ADR 007) |
+| Role `casa-inteligente-github-plan` (OIDC, `pull_request` e `main` sem environment) | ler a conta (`ReadOnlyAccess`), gravar só `*.tflock` no bucket de state | ler valores de segredo ou parâmetro (Deny explícito), ler objetos fora do bucket de state, escrever |
+| Role `casa-inteligente-github-deploy` (OIDC, só environments `dev` e `prod`) | criar/alterar recursos com prefixo `casa-inteligente-<env>-` ou tag `project=casa-inteligente`; push no ECR do projeto | ler ou gravar valor de segredo (Deny); criar role sem o permissions boundary; anexar políticas gerenciadas (ADR 007) |
 | Execution role da task | pull do ECR do ambiente, escrever no próprio log group | qualquer outra coisa |
 | Task role | `GetSecretValue` nos dois segredos do ambiente (e `kms:Decrypt` via Secrets Manager, com CMK) | qualquer outra coisa; limitada também pelo boundary |
 
@@ -89,39 +89,45 @@ Fronteiras de rede: internet → (WAF) → ALB → tasks privadas → NAT → pa
 
 ## CI/CD
 
-Três workflows em `.github/workflows/`, todos com actions de terceiros fixadas por SHA de commit, `permissions:` mínimas por job e acesso à AWS só por OIDC (nenhuma chave AWS em lugar nenhum).
+O pipeline segue o mesmo modelo do projeto `eks-terraform`: deploy só manual, por ambiente; gates sem credencial reaproveitados entre pull request e deploy; um único job preso ao GitHub Environment; autenticação pela action compartilhada `gulinux86/ci-templates/.github/actions/aws-terraform-setup`. Actions de terceiros fixadas por SHA de commit, `permissions:` mínimas e acesso à AWS só por OIDC (nenhuma chave AWS em lugar nenhum).
 
 | Workflow | Gatilho | O que faz |
 |---|---|---|
-| `ci.yml` | pull request, `workflow_dispatch`, chamado pelo `deploy.yml` | `mvn verify` com cache e resumo do JaCoCo; metric filters contra os logs dos testes; links da documentação; hadolint; gitleaks no diff do PR; `trivy fs` das dependências (SARIF); build da imagem e `trivy image` (SARIF com HIGH e CRITICAL; **falha em CRITICAL**) |
-| `infra-plan.yml` | pull request que altera `infra/**` | `fmt -check`, `validate` (3 raízes), `tflint`, `checkov`, `trivy config`; assume a role **plan** (somente leitura); `terraform plan -out` do dev; comentário no PR atualizado a cada push; plan como artefato; diferença de custo do Infracost se `INFRACOST_API_KEY` existir (senão pula sem erro) |
-| `deploy.yml` | push na `main`, `workflow_dispatch` | Roda o `ci.yml` inteiro; build e push da imagem (tag = SHA, digest registrado no resumo); `terraform plan` de novo com a role **deploy**; **para aqui se `APPLY_ENABLED` não for `true`**; senão espera a aprovação do environment `production`, aplica o plan salvo, faz smoke test e, se algo falhar, volta o service para a task definition anterior e falha explicitamente |
+| `ci.yml` | pull request, `workflow_dispatch`, chamado pelo `terraform-deploy.yml` | `mvn verify` com cache e resumo do JaCoCo; metric filters contra os logs dos testes; links da documentação; hadolint; gitleaks no diff do PR; `trivy fs` das dependências; build da imagem e `trivy image` (**falha em CRITICAL**); SARIF para o code scanning quando habilitado |
+| `_terraform-validate.yml` | reutilizável | `fmt -check`, `init -backend=false`, `validate` e `tflint` em cada raiz, sem credencial |
+| `_security-scan.yml` | reutilizável | `trivy config` e `checkov` como gate, sem credencial |
+| `terraform-plan.yml` | pull request que altera `infra/**`; `workflow_dispatch` com escolha de ambiente | validação, depois a role **plan** (somente leitura, sem environment); `terraform plan -lock=false` do dev (ou do ambiente escolhido) com a imagem em execução; comentário único no PR, atualizado a cada push; Infracost se `INFRACOST_API_KEY` existir |
+| `security-scan.yml` | pull request que altera `infra/**` | chama o `_security-scan.yml` |
+| `lint.yml` | pull request que altera workflows | actionlint e shellcheck, binários baixados com checksum conferido |
+| `terraform-deploy.yml` | só `workflow_dispatch`: `environment` (`dev` ou `prod`) e `image_tag` opcional | gates `test` (`ci.yml`), `validate` e `security`; depois um job `deploy` com `environment: <ambiente>`: role **deploy**, cria o ECR se for o primeiro deploy, build e push só se a imagem ainda não existe (tag = SHA), `plan -out`, apply do plan salvo, smoke test e rollback para a task definition anterior se algo falhar |
 
-Segurança do deploy (ADR 012): deploy rolling do ECS com circuit breaker e rollback automático (`deployment_circuit_breaker { enable = true, rollback = true }`), `wait_for_steady_state` no Terraform, smoke test pós-deploy (`/health` = 200 e a revisão primária em execução é a do plan, com `rolloutState = COMPLETED`) e rollback explícito pelo workflow. Grupo de concorrência `deploy-dev` sem cancelamento: dois applies nunca rodam juntos.
+Nada é aplicado no merge: o disparo manual do `terraform-deploy` é a chave. Para promover ao prod a mesma imagem testada no dev, dispare com `environment: prod` e `image_tag` igual ao SHA do deploy do dev.
 
-### Variáveis e segredos do GitHub
+Segurança do deploy (ADR 012): deploy rolling do ECS com circuit breaker e rollback automático (`deployment_circuit_breaker { enable = true, rollback = true }`), `wait_for_steady_state` no Terraform, smoke test pós-deploy (`/health` = 200 e a revisão primária em execução é a do plan, com `rolloutState = COMPLETED`) e rollback explícito pelo workflow. Grupo de concorrência `terraform-<ambiente>` sem cancelamento: dois applies do mesmo ambiente nunca rodam juntos.
 
-Nenhum valor abaixo é segredo, exceto o do Infracost. Configure em **Settings → Secrets and variables → Actions**.
+### Secrets e variáveis do GitHub
+
+O repositório é público. Os ARNs das roles e o bucket de state são secrets porque contêm o ID da conta; nenhum arquivo do repositório o contém. Configure em **Settings → Secrets and variables → Actions**.
 
 | Nome | Tipo | Valor | Usado por |
 |---|---|---|---|
-| `AWS_REGION` | variável | `sa-east-1` | todos |
-| `AWS_PLAN_ROLE_ARN` | variável | saída `plan_role_arn` do bootstrap | `infra-plan.yml` |
-| `AWS_DEPLOY_ROLE_ARN` | variável | saída `deploy_role_arn` do bootstrap | `deploy.yml` |
-| `TF_STATE_BUCKET` | variável | saída `state_bucket_name` do bootstrap | `infra-plan.yml`, `deploy.yml` |
-| `APPLY_ENABLED` | variável | `false` até querer criar recursos; `true` para aplicar | `deploy.yml` |
-| `INFRACOST_API_KEY` | segredo (opcional) | chave gratuita do Infracost | `infra-plan.yml` |
+| `AWS_PLAN_ROLE_ARN` | secret | saída `plan_role_arn` do bootstrap | `terraform-plan.yml` |
+| `AWS_DEPLOY_ROLE_ARN` | secret | saída `deploy_role_arn` do bootstrap | `terraform-deploy.yml` |
+| `TF_STATE_BUCKET` | secret | saída `state_bucket_name` do bootstrap | `terraform-plan.yml`, `terraform-deploy.yml` |
+| `INFRACOST_API_KEY` | secret (opcional) | chave gratuita do Infracost | `terraform-plan.yml` |
+| `CODE_SCANNING_ENABLED` | variável | `true` com code scanning disponível (repositório público ou GHAS) | `ci.yml`, `security-scan.yml` |
 
-O token do parceiro **não** é variável nem segredo do GitHub: o pipeline nunca o vê.
+A região (`sa-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.hcl`. O token do parceiro **não** é secret do GitHub: o pipeline nunca o vê.
 
 ### Checklist de configuração do GitHub (manual, uma vez)
 
-- [ ] **Branch protection / ruleset na `main`**: exigir pull request; exigir 1 aprovação; exigir revisão dos CODEOWNERS; descartar aprovações em novos commits; bloquear force push e exclusão.
-- [ ] **Checks obrigatórios** na `main`: `Build e testes (Maven)`, `Lint do Dockerfile (hadolint)`, `Segredos no diff (gitleaks)`, `Dependências (trivy fs)`, `Imagem e scan (trivy image)` e, quando o PR mexer em infra, `fmt, validate, tflint, checkov, trivy config` e `terraform plan (dev)`.
-- [ ] **Environment `production`**: revisores obrigatórios (você mesmo, em conta pessoal); "Prevent self-review" se houver outro revisor; restringir a branches `main` ("Selected branches").
+- [ ] **Branch protection / ruleset na `main`**: exigir pull request; exigir revisão dos CODEOWNERS; descartar aprovações em novos commits; bloquear force push e exclusão.
+- [ ] **Checks obrigatórios** na `main`: `Build e testes (Maven)`, `Lint do Dockerfile (hadolint)`, `Segredos no diff (gitleaks)`, `Dependências (trivy fs)`, `Imagem e scan (trivy image)`.
+- [ ] **Environment `dev`**: "Deployment branches" = Selected branches, só `main`.
+- [ ] **Environment `prod`**: o mesmo, mais revisores obrigatórios. A política de branches é o que impede um branch de declarar o environment e obter o claim em que a role de deploy confia.
 - [ ] **Actions → General**: "Workflow permissions" = Read repository contents; desmarcar "Allow GitHub Actions to create and approve pull requests"; exigir aprovação para workflows de colaboradores externos.
 - [ ] **Code security**: habilitar Dependabot alerts e security updates, secret scanning e push protection; code scanning recebe os SARIF do Trivy.
-- [ ] Variáveis da tabela acima.
+- [ ] Secrets e variável da tabela acima.
 
 ### O que só uma execução real prova (evidências para `docs/evidence/`)
 
@@ -131,10 +137,9 @@ O token do parceiro **não** é variável nem segredo do GitHub: o pipeline nunc
 |---|---|
 | Execução verde do `ci.yml` em um PR | Print da aba Checks do PR |
 | Comentário do `terraform plan` no PR (e atualização após novo push) | Print do comentário |
-| Role de plan recusada fora de PR | Log de um `workflow_dispatch` do `infra-plan` mostrando o job de plan pulado |
-| `deploy.yml` parando depois do plan com `APPLY_ENABLED=false` | Print do resumo da execução |
-| Aprovação do environment `production` | Print da tela "Review deployments" |
-| Smoke test verde e digest da imagem | Resumo da execução do `deploy.yml` |
+| Merge na `main` sem nenhum apply | Lista de execuções do Actions depois do merge |
+| Aprovação do environment `prod` | Print da tela "Review deployments" |
+| Smoke test verde e imagem usada | Resumo da execução do `terraform-deploy.yml` |
 | Rollback | Fazer um deploy com `/health` quebrado de propósito em um branch de teste e mostrar o resumo "Rollback executado" |
 | Achados no Security → Code scanning | Print da lista de alertas do Trivy |
 
@@ -188,24 +193,19 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
    cd ../..
    ```
 
-2. **Ambiente dev, primeira vez** (o repositório ECR precisa existir antes da primeira imagem):
+2. **GitHub**: secrets, variável e checklist da seção [CI/CD](#cicd).
+
+3. **Ambiente dev**: Actions → `terraform-deploy` → Run workflow → `environment: dev`, `image_tag` vazio. No primeiro deploy o workflow cria o repositório ECR, publica a imagem do commit e aplica o resto. Para inspecionar o ambiente localmente:
 
    ```bash
    cd infra/envs/dev
-   terraform init -backend-config="bucket=$(terraform -chdir=../../bootstrap output -raw state_bucket_name)"
-   IMAGE_TAG=$(git rev-parse HEAD)
-   terraform apply -target=module.ecr -var "image_tag=${IMAGE_TAG}"
-   REPO=$(terraform output -raw ecr_repository_url)
-   aws ecr get-login-password --region sa-east-1 | docker login --username AWS --password-stdin "${REPO%%/*}"
-   docker build --platform linux/amd64 --build-arg GIT_SHA="${IMAGE_TAG}" -t "${REPO}:${IMAGE_TAG}" ../../../service
-   docker push "${REPO}:${IMAGE_TAG}"
-   terraform plan -var "image_tag=${IMAGE_TAG}" -out=tfplan
-   terraform apply tfplan
+   terraform init -backend-config=backend.hcl \
+     -backend-config="bucket=$(terraform -chdir=../../bootstrap output -raw state_bucket_name)"
    ```
 
-3. **Segredos** (o serviço responde 503 `credential-unavailable` até isso): token do parceiro e API key, conforme [token-rotation.md](token-rotation.md).
+4. **Segredos** (o serviço responde 503 `credential-unavailable` até isso): token do parceiro e API key, conforme [token-rotation.md](token-rotation.md).
 
-4. **Smoke test** (a única chamada manual à API real):
+5. **Smoke test** (a única chamada manual à API real):
 
    ```bash
    URL=$(terraform output -raw service_url)
@@ -216,13 +216,13 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 
    Confirme os itens 3 a 6 de [open-questions.md](open-questions.md) com esse resultado.
 
-5. **GitHub**: variáveis e checklist da seção [CI/CD](#cicd). Deixe `APPLY_ENABLED=false` até querer que a `main` aplique sozinha.
+6. **Prod** (opcional): `terraform-deploy` com `environment: prod` e `image_tag` = SHA já publicado no dev; o job espera a sua aprovação.
 
-6. **Alarmes por e-mail** (opcional): `alarm_email = "voce@exemplo.com"` no `terraform.tfvars` do dev, aplicar e confirmar o e-mail da AWS.
+7. **Alarmes por e-mail** (opcional): `alarm_email = "voce@exemplo.com"` no `terraform.tfvars` do dev, aplicar e confirmar o e-mail da AWS.
 
 ## Como destruir (na ordem)
 
-1. Desligue o pipeline: variável `APPLY_ENABLED=false` no GitHub.
+1. Não dispare o `terraform-deploy` durante a destruição (nada aplica sozinho).
 2. Ambiente dev:
 
    ```bash
@@ -275,7 +275,7 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 | RT10 timeouts, retry com backoff, circuit breaker | construído | `PartnerClient`, `application.yml` |
 | RT11 custo e FinOps | construído | [custo-finops.md](custo-finops.md) |
 | RT12 runbook e post-mortem simulado | construído | [runbook.md](runbook.md), [postmortem-simulado.md](postmortem-simulado.md) |
-| Segurança de deploy (rolling + circuit breaker + smoke test + rollback) | construído | `deploy.yml`, ADR 012 |
+| Segurança de deploy (rolling + circuit breaker + smoke test + rollback) | construído | `terraform-deploy.yml`, ADR 012 |
 | RT08 WAF com rate limit e API key | construído | módulo `waf`, `ApiKeyFilter` (ADRs 016, 017) |
 | RT07 blue/green com CodeDeploy | **não construído**: complexidade sem ganho para 1–2 tasks; caminho de migração | ADR 018 |
 | Tracing OpenTelemetry/X-Ray | **não construído**: custo do sidecar e um único salto; correlação por logs | ADR 014 |
@@ -307,7 +307,7 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 | Dados da conta (`/dispositivos`) | ALB público | Acesso não autorizado | `X-API-Key` com comparação em tempo constante (ADR 016); WAF no prod |
 | Disponibilidade | ALB público | Abuso de volume, bots | WAF com limite por IP (prod); autoscaling com teto; circuit breaker protege o parceiro |
 | Disponibilidade | Parceiro | Lentidão ou queda em cascata | Timeouts, retry com jitter limitado, circuit breaker, `/health` independente |
-| Conta AWS | GitHub Actions | Workflow malicioso ou action comprometida assume role | OIDC com `sub` exato (PR para plan, `main`/`production` para deploy); actions por SHA; permissões mínimas; aprovação do environment; boundary nas roles criadas |
+| Conta AWS | GitHub Actions | Workflow malicioso ou action comprometida assume role | OIDC com `sub` exato (PR e `main` para plan, environments `dev`/`prod` para deploy); actions por SHA; permissões mínimas; aprovação do environment; boundary nas roles criadas |
 | Conta AWS | Role de deploy | Escalada de privilégio via IAM | Escrita só no prefixo/tag do projeto; `CreateRole`/`PutRolePolicy` só com o permissions boundary (ADR 007) |
 | State do Terraform | Bucket S3 | Leitura ou corrupção | Bucket privado, só TLS, SSE-KMS, versionado, `prevent_destroy`; sem segredos no state |
 | Imagem | ECR | Imagem trocada ou vulnerável | Tags imutáveis, scan no push, Trivy no CI falhando em CRITICAL, deploy por SHA |

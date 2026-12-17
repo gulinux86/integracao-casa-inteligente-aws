@@ -1,5 +1,5 @@
 output "state_bucket_name" {
-  description = "Bucket do state remoto. Vai no backend.tf de cada ambiente."
+  description = "Bucket do state remoto. Vai no backend.hcl de cada ambiente."
   value       = aws_s3_bucket.state.bucket
 }
 
@@ -9,12 +9,12 @@ output "region" {
 }
 
 output "plan_role_arn" {
-  description = "Role OIDC somente leitura para pull requests (variável AWS_PLAN_ROLE_ARN do GitHub)."
+  description = "Role OIDC somente leitura para pull requests e plans manuais (secret AWS_PLAN_ROLE_ARN do GitHub)."
   value       = aws_iam_role.plan.arn
 }
 
 output "deploy_role_arn" {
-  description = "Role OIDC de deploy para main/production (variável AWS_DEPLOY_ROLE_ARN do GitHub)."
+  description = "Role OIDC de deploy dos environments dev e prod (secret AWS_DEPLOY_ROLE_ARN do GitHub)."
   value       = aws_iam_role.deploy.arn
 }
 

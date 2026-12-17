@@ -16,7 +16,7 @@ locals {
   oidc_provider_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
 }
 
-# ---------- Role de plan: só pull requests deste repositório ----------
+# ---------- Role de plan: pull requests e execuções manuais a partir da main ----------
 data "aws_iam_policy_document" "plan_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -32,14 +32,17 @@ data "aws_iam_policy_document" "plan_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${local.repo_full}:pull_request"]
+      values = [
+        "repo:${local.repo_full}:pull_request",
+        "repo:${local.repo_full}:ref:refs/heads/main",
+      ]
     }
   }
 }
 
 resource "aws_iam_role" "plan" {
   name                 = "${var.project}-github-plan"
-  description          = "GitHub Actions (pull requests): terraform plan somente leitura"
+  description          = "GitHub Actions (pull requests e main): terraform plan somente leitura"
   assume_role_policy   = data.aws_iam_policy_document.plan_trust.json
   max_session_duration = 3600
 }
@@ -85,7 +88,9 @@ resource "aws_iam_role_policy" "plan_extra" {
   policy = data.aws_iam_policy_document.plan_extra.json
 }
 
-# ---------- Role de deploy: só main ou environment production ----------
+# ---------- Role de deploy: só jobs que declaram o environment dev ou prod ----------
+# O GitHub só emite o sub "environment:<nome>" para um job que declara o environment, e a
+# política de branches do environment (só main) decide se esse job pode começar.
 data "aws_iam_policy_document" "deploy_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -101,17 +106,14 @@ data "aws_iam_policy_document" "deploy_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "repo:${local.repo_full}:ref:refs/heads/main",
-        "repo:${local.repo_full}:environment:${var.deploy_environment_name}",
-      ]
+      values   = [for e in var.deploy_environment_names : "repo:${local.repo_full}:environment:${e}"]
     }
   }
 }
 
 resource "aws_iam_role" "deploy" {
   name                 = "${var.project}-github-deploy"
-  description          = "GitHub Actions (main/production): build, push e terraform apply do projeto"
+  description          = "GitHub Actions (environments dev e prod): build, push e terraform apply"
   assume_role_policy   = data.aws_iam_policy_document.deploy_trust.json
   max_session_duration = 3600
 }
@@ -141,13 +143,22 @@ data "aws_iam_policy_document" "deploy_deny" {
   }
 }
 
+locals {
+  deploy_policies = {
+    compute = data.aws_iam_policy_document.deploy_compute.json
+    support = data.aws_iam_policy_document.deploy_support.json
+  }
+}
+
 resource "aws_iam_policy" "deploy" {
-  name        = "${var.project}-github-deploy"
-  description = "Escrita limitada aos recursos do projeto ${var.project} (prefixo de nome e tags)"
-  policy      = data.aws_iam_policy_document.deploy.json
+  for_each    = local.deploy_policies
+  name        = "${var.project}-github-deploy-${each.key}"
+  description = "Escrita limitada aos recursos do projeto ${var.project} (prefixo de nome e tags), parte ${each.key}"
+  policy      = each.value
 }
 
 resource "aws_iam_role_policy_attachment" "deploy" {
+  for_each   = aws_iam_policy.deploy
   role       = aws_iam_role.deploy.name
-  policy_arn = aws_iam_policy.deploy.arn
+  policy_arn = each.value.arn
 }

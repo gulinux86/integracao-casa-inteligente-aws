@@ -15,4 +15,4 @@ Itens que não puderam ser confirmados nesta sessão, com o padrão seguro adota
 | 9 | SLA de disponibilidade do parceiro. | SLO proposto de 99,5% (`docs/slo.md`), a revisar | Contrato ou suporte do parceiro |
 | 10 | Domínio e certificado ACM para HTTPS. | Só HTTP no ALB (ADR 009) | Definir `certificate_arn` quando houver domínio |
 | 11 | Validade do token temporário do parceiro (quanto tempo dura). | Troca manual quando o alarme de token expirado dispara | Portal do parceiro; com a validade conhecida, agendar lembrete (ação do post-mortem simulado) |
-| 12 | Imagem para ARM64 (Graviton). | `cpu_architecture = "X86_64"` | Adicionar `platforms: linux/amd64,linux/arm64` no build do `deploy.yml` antes de trocar para `ARM64` |
+| 12 | Imagem para ARM64 (Graviton). | `cpu_architecture = "X86_64"` | Adicionar `platforms: linux/amd64,linux/arm64` no build do `terraform-deploy.yml` antes de trocar para `ARM64` |

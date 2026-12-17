@@ -29,7 +29,9 @@ locals {
   boundary_arn  = "${local.arn_prefix.iam}:policy/${local.boundary_name}"
 }
 
-data "aws_iam_policy_document" "deploy" {
+# A política fica em duas metades: uma só passaria do limite de 6.144 caracteres de uma
+# managed policy da AWS. Metade 1: state, imagens, cômputo, balanceador e rede.
+data "aws_iam_policy_document" "deploy_compute" {
   # ---- State remoto ----
   statement {
     sid       = "StateBucketList"
@@ -141,6 +143,10 @@ data "aws_iam_policy_document" "deploy" {
     }
   }
 
+}
+
+# Metade 2: IAM, observabilidade, segredos, chaves, auto scaling, logs do ALB e WAF.
+data "aws_iam_policy_document" "deploy_support" {
   # ---- IAM: roles dos ambientes, sempre com o permissions boundary ----
   statement {
     sid       = "IamCreateRoleWithBoundary"

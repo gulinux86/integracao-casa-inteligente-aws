@@ -1,11 +1,17 @@
 # CI do serviço: build, testes, cobertura, imagem, scans. Roda em pull requests e é
-# chamado pelo deploy.yml antes de qualquer push para o ECR.
+# chamado pelo terraform-deploy.yml como primeiro gate, antes de qualquer credencial.
 name: ci
 
 on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      upload-sarif:
+        description: Envia os relatórios SARIF ao code scanning (exige repositório público ou GHAS).
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +21,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # Em pull requests, o envio de SARIF segue a variável de repositório CODE_SCANNING_ENABLED;
+  # quando chamado por outro workflow, segue o input upload-sarif.
+  UPLOAD_SARIF: ${{ inputs.upload-sarif || (github.event_name == 'pull_request' && vars.CODE_SCANNING_ENABLED == 'true') }}
   TRIVY_IMAGE: aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e
   GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
@@ -122,6 +131,7 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" fs --scanners vuln \
             --severity HIGH,CRITICAL --format sarif --output trivy-fs.sarif service
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: env.UPLOAD_SARIF == 'true'
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -173,6 +183,7 @@ jobs:
             --severity HIGH,CRITICAL --format table svc:ci | tee -a trivy-image.txt
 
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: env.UPLOAD_SARIF == 'true'
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image

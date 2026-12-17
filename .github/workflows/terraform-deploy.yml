@@ -1,0 +1,232 @@
+name: terraform-deploy
+
+# Deploy manual e controlado: o ambiente é escolhido na hora de rodar. Nada é aplicado
+# automaticamente no merge. Cada ambiente é um GitHub Environment (dev, prod) com política
+# de branch "só main"; o prod também exige aprovação. O apply usa sempre um plan salvo.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Ambiente de destino"
+        required: true
+        type: choice
+        options: [dev, prod]
+      image_tag:
+        description: "SHA do git de uma imagem já publicada no ECR do ambiente. Vazio = build e push do commit atual."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  id-token: write # OIDC
+  # Concedido porque os gates chamam workflows reutilizáveis que o declaram. Um workflow
+  # chamado não pode ter uma permissão que o chamador não tem: sem esta linha a execução
+  # inteira é rejeitada na validação, com startup_failure e sem log. Os gates recebem
+  # upload-sarif desligado, então nada aqui grava no code scanning.
+  security-events: write
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  # Gate 1: build, testes, cobertura, imagem e scans do serviço, sem credencial. O mesmo
+  # workflow que roda em pull requests, chamado em vez de copiado.
+  test:
+    uses: ./.github/workflows/ci.yml
+    with:
+      upload-sarif: false
+
+  # Gate 2: fmt, validate e tflint das raízes Terraform, sem credencial.
+  validate:
+    uses: ./.github/workflows/_terraform-validate.yml
+    with:
+      roots: '["infra/envs/dev", "infra/envs/prod"]'
+
+  # Gate 3: trivy config e checkov, o mesmo workflow do pull request. Sem SARIF: o
+  # resultado do code scanning pertence a um PR, e um deploy não é um.
+  security:
+    uses: ./.github/workflows/_security-scan.yml
+    with:
+      upload-sarif: false
+
+  deploy:
+    needs: [test, validate, security] # apply só depois de todos os gates passarem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Liga o job ao GitHub Environment: o prod tem revisor obrigatório, então uma execução
+    # do prod pausa para aprovação antes deste job começar.
+    environment:
+      name: ${{ github.event.inputs.environment }}
+      url: ${{ steps.smoke.outputs.url }}
+    # Nunca dois applies do mesmo ambiente ao mesmo tempo; nunca cancela um no meio.
+    concurrency:
+      group: terraform-${{ github.event.inputs.environment }}
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ github.event.inputs.environment }}
+      ROOT: infra/envs/${{ github.event.inputs.environment }}
+      NAME_PREFIX: casa-inteligente-${{ github.event.inputs.environment }}
+      INPUT_IMAGE_TAG: ${{ github.event.inputs.image_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Assume a role de DEPLOY. Só é alcançável porque este job declara `environment:`
+      # acima, que é o que faz o GitHub emitir o claim `environment:<nome>` em que a role
+      # confia. A política de branches do Environment decide se o job pode começar.
+      - name: Autenticar na AWS e instalar o Terraform
+        uses: gulinux86/ci-templates/.github/actions/aws-terraform-setup@49ba850dbaa4dfc6551170f03c1a9c02663f116b # ci-templates@master, 2026-12-14
+        with:
+          role: deploy
+          aws-region: sa-east-1
+          terraform-version: "1.17.3"
+          deploy-role-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+
+      # O bucket vem de um secret: o nome inclui o ID da conta e o repositório é público.
+      - name: terraform init
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: terraform -chdir="$ROOT" init -input=false -backend-config=backend.hcl -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      # Primeiro deploy de um ambiente: o repositório ECR precisa existir antes do push da
+      # imagem. Mesmo fluxo de plan salvo, restrito ao módulo do ECR.
+      - name: Garantir o repositório ECR
+        run: |
+          set -euo pipefail
+          if aws ecr describe-repositories --repository-names "${NAME_PREFIX}-service" >/dev/null 2>&1; then
+            echo "Repositório ${NAME_PREFIX}-service já existe."
+            exit 0
+          fi
+          echo "::notice::Primeiro deploy de ${ENVIRONMENT}: criando o repositório ECR."
+          terraform -chdir="$ROOT" plan -input=false -target=module.ecr -var "image_tag=${GITHUB_SHA}" -out=ecr.tfplan
+          terraform -chdir="$ROOT" apply -input=false -auto-approve ecr.tfplan
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Resolver a imagem
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          repo="${NAME_PREFIX}-service"
+          tag="${INPUT_IMAGE_TAG:-$GITHUB_SHA}"
+          if aws ecr describe-images --repository-name "$repo" --image-ids "imageTag=${tag}" >/dev/null 2>&1; then
+            build=false
+          elif [ -n "$INPUT_IMAGE_TAG" ]; then
+            echo "::error::A tag ${tag} não existe em ${repo}. Deixe image_tag vazio para construir o commit atual."
+            exit 1
+          else
+            build=true
+          fi
+          {
+            echo "image=${REGISTRY}/${repo}"
+            echo "tag=${tag}"
+            echo "build=${build}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Imagem: ${REGISTRY}/${repo}:${tag} (build: ${build})"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.image.outputs.build == 'true'
+
+      - name: Build e push (tag imutável = SHA do git)
+        id: push
+        if: steps.image.outputs.build == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: service
+          push: true
+          provenance: false
+          tags: ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Guardar a task definition em execução (alvo do rollback)
+        id: previous
+        run: |
+          # shellcheck disable=SC2016 # backticks são literais JMESPath do --query
+          td=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
+                 --query 'services[?status==`ACTIVE`].taskDefinition | [0]' --output text 2>/dev/null || true)
+          if [ "$td" = "None" ]; then td=""; fi
+          echo "task_definition=${td}" >> "$GITHUB_OUTPUT"
+          echo "Task definition anterior: ${td:-nenhuma (primeiro deploy)}"
+
+      # plan -out e depois apply do plan salvo: nunca re-planejar na hora do apply.
+      - name: terraform plan
+        env:
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          terraform -chdir="$ROOT" plan -input=false -no-color -lock-timeout=120s \
+            -var "image_tag=${IMAGE_TAG}" -out=tfplan | tee /tmp/plan.txt
+          {
+            echo "### terraform plan (${ENVIRONMENT})"
+            echo ""
+            echo "- Imagem: \`${IMAGE_TAG}\`"
+            echo "- $(grep -E '^(Plan:|No changes)' /tmp/plan.txt || echo 'sem resumo')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: terraform apply (plan salvo)
+        run: terraform -chdir="$ROOT" apply -input=false -no-color -lock-timeout=120s -auto-approve tfplan
+
+      - name: Smoke test
+        id: smoke
+        run: |
+          set -euo pipefail
+          url=$(terraform -chdir="$ROOT" output -raw service_url)
+          expected=$(terraform -chdir="$ROOT" output -raw task_definition_arn)
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+
+          aws ecs wait services-stable --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service"
+
+          # shellcheck disable=SC2016 # backticks são literais JMESPath do --query
+          running=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
+                      --query 'services[0].deployments[?status==`PRIMARY`].[taskDefinition,rolloutState]' --output text)
+          echo "Deployment primário: ${running}"
+          case "$running" in
+            "${expected}"*COMPLETED) echo "Revisão nova está rodando." ;;
+            *) echo "::error::Esperado ${expected} COMPLETED, encontrado: ${running}"; exit 1 ;;
+          esac
+
+          code=""
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${url}/health" || true)
+            if [ "$code" = "200" ]; then echo "/health 200 na tentativa ${i}"; break; fi
+            sleep 6
+          done
+          [ "$code" = "200" ] || { echo "::error::/health respondeu ${code}"; exit 1; }
+
+          # /dispositivos exige X-API-Key e o token do parceiro (passos manuais). Só registra
+          # o status, não reprova o deploy.
+          dev_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${url}/dispositivos" || true)
+          {
+            echo "### Smoke test (${ENVIRONMENT})"
+            echo ""
+            echo "- URL: ${url}"
+            echo "- Task definition: \`${expected}\`"
+            echo "- \`/health\`: 200"
+            echo "- \`/dispositivos\` sem API key: ${dev_code} (401 esperado)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rollback para a task definition anterior
+        if: failure() && steps.previous.outputs.task_definition != ''
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.task_definition }}
+        run: |
+          echo "::warning::Deploy falhou. Voltando o service para ${PREVIOUS}."
+          aws ecs update-service --cluster "${NAME_PREFIX}-cluster" --service "${NAME_PREFIX}-service" \
+            --task-definition "${PREVIOUS}" --no-cli-pager > /dev/null
+          aws ecs wait services-stable --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service"
+          {
+            echo "### Rollback executado"
+            echo ""
+            echo "O service voltou para \`${PREVIOUS}\`. O state do Terraform aponta para a revisão nova;"
+            echo "o próximo deploy reconcilia. Ver docs/runbook.md, cenário 3."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Deploy revertido para ${PREVIOUS}."
+          exit 1
