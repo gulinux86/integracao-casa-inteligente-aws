@@ -219,6 +219,20 @@ jobs:
         env:
           PREVIOUS: ${{ steps.previous.outputs.task_definition }}
         run: |
+          # Uma task definition desativada (o Terraform desativa a anterior ao substituir o
+          # service) não pode ser usada; nesse caso o circuit breaker do ECS já cuida do serviço.
+          status=$(aws ecs describe-task-definition --task-definition "${PREVIOUS}" \
+                     --query 'taskDefinition.status' --output text 2>/dev/null || echo MISSING)
+          if [ "$status" != "ACTIVE" ]; then
+            {
+              echo "### Rollback pelo workflow não executado"
+              echo ""
+              echo "A task definition anterior \`${PREVIOUS}\` está ${status}. O circuit breaker do ECS"
+              echo "(rollback automático) continua valendo; ver docs/runbook.md, cenário 3."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Deploy falhou e a task definition anterior está ${status}; rollback pelo workflow não executado."
+            exit 1
+          fi
           echo "::warning::Deploy falhou. Voltando o service para ${PREVIOUS}."
           aws ecs update-service --cluster "${NAME_PREFIX}-cluster" --service "${NAME_PREFIX}-service" \
             --task-definition "${PREVIOUS}" --no-cli-pager > /dev/null
