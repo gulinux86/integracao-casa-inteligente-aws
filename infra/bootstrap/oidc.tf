@@ -32,10 +32,10 @@ data "aws_iam_policy_document" "plan_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "repo:${local.repo_full}:pull_request",
-        "repo:${local.repo_full}:ref:refs/heads/main",
-      ]
+      values = flatten([for p in local.repo_subject_prefixes : [
+        "${p}:pull_request",
+        "${p}:ref:refs/heads/main",
+      ]])
     }
   }
 }
@@ -106,7 +106,7 @@ data "aws_iam_policy_document" "deploy_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [for e in var.deploy_environment_names : "repo:${local.repo_full}:environment:${e}"]
+      values   = flatten([for p in local.repo_subject_prefixes : [for e in var.deploy_environment_names : "${p}:environment:${e}"]])
     }
   }
 }

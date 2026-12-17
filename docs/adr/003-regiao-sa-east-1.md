@@ -1,6 +1,6 @@
 # ADR 003: Região padrão `sa-east-1`
 
-- Status: aceito
+- Status: substituído pelo [ADR 022](022-regiao-us-east-1.md)
 - Data: 2026-12-17
 
 ## Contexto

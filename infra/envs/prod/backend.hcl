@@ -3,4 +3,4 @@
 #   terraform init -backend-config=backend.hcl \
 #     -backend-config="bucket=$(terraform -chdir=../../bootstrap output -raw state_bucket_name)"
 key    = "prod/terraform.tfstate"
-region = "sa-east-1"
+region = "us-east-1"

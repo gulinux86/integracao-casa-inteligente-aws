@@ -9,7 +9,7 @@ Documentos relacionados: [runbook](runbook.md) · [SLO](slo.md) · [custo e FinO
 - A regra de negócio é mínima: o valor do case está em infraestrutura, segurança, CI/CD, observabilidade e clareza das decisões.
 - O token do parceiro é temporário, expira e **nunca** pode aparecer em código, imagem, repositório, pipeline, logs ou state.
 - O contrato da API do parceiro (cabeçalho, esquema, método, formato) não é conhecido: tudo é configuração e o JSON é repassado sem alteração ([open-questions.md](open-questions.md)).
-- Região padrão `sa-east-1` (ADR 003). Dois ambientes, `dev` (aplicado) e `prod` (validado, não aplicado), com os mesmos módulos (ADR 019).
+- Região padrão `us-east-1` (ADR 022, que substitui o ADR 003). Dois ambientes, `dev` (aplicado) e `prod` (validado, não aplicado), com os mesmos módulos (ADR 019).
 
 ## Diagrama
 
@@ -20,7 +20,7 @@ Fonte Mermaid (também em [`arquitetura.mmd`](arquitetura.mmd); a imagem é gera
 ```mermaid
 flowchart LR
   client([Cliente]) -->|HTTP/HTTPS + X-API-Key| waf
-  subgraph aws [AWS sa-east-1]
+  subgraph aws [AWS us-east-1]
     waf[AWS WAF<br/>só prod] --> alb
     subgraph vpc [VPC 2 AZs]
       subgraph pub [Subnets públicas]
@@ -117,7 +117,7 @@ O repositório é público. Os ARNs das roles e o bucket de state são secrets p
 | `INFRACOST_API_KEY` | secret (opcional) | chave gratuita do Infracost | `terraform-plan.yml` |
 | `CODE_SCANNING_ENABLED` | variável | `true` com code scanning disponível (repositório público ou GHAS) | `ci.yml`, `security-scan.yml` |
 
-A região (`sa-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.hcl`. O token do parceiro **não** é secret do GitHub: o pipeline nunca o vê.
+A região (`us-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.hcl`. O token do parceiro **não** é secret do GitHub: o pipeline nunca o vê.
 
 ### Checklist de configuração do GitHub (manual, uma vez)
 
@@ -175,7 +175,7 @@ A região (`sa-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.h
 | Rolling + smoke test em vez de blue/green (ADRs 012 e 018) | Terraform continua dono do service | Sem troca atômica nem canário |
 | API key na aplicação (ADR 016) | Simples, sem serviço extra | Chave compartilhada; JWT seria melhor |
 | Metric filters em vez de SDK de métricas (ADR 015) | Sem dependência nem chamadas pagas | Formato do log vira contrato |
-| `sa-east-1` (ADR 003) | Latência e residência de dados | ~40% mais caro que `us-east-1` |
+| `us-east-1` (ADR 022) | ~40% mais barato que `sa-east-1`; mesma região dos outros projetos da conta | Latência maior até a API brasileira do parceiro; dados fora do Brasil |
 
 ## Como subir (comandos do usuário)
 
@@ -257,7 +257,7 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 5. Conferência final (nada com a tag do projeto deve sobrar):
 
    ```bash
-   aws resourcegroupstaggingapi get-resources --region sa-east-1 --tag-filters Key=project,Values=casa-inteligente \
+   aws resourcegroupstaggingapi get-resources --region us-east-1 --tag-filters Key=project,Values=casa-inteligente \
      --query 'ResourceTagMappingList[].ResourceARN'
    ```
 

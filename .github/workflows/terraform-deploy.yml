@@ -82,7 +82,7 @@ jobs:
         uses: gulinux86/ci-templates/.github/actions/aws-terraform-setup@49ba850dbaa4dfc6551170f03c1a9c02663f116b # ci-templates@master, 2026-12-14
         with:
           role: deploy
-          aws-region: sa-east-1
+          aws-region: us-east-1
           terraform-version: "1.17.3"
           deploy-role-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
 

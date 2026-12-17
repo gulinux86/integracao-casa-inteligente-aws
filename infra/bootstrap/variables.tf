@@ -17,7 +17,7 @@ variable "owner" {
 variable "region" {
   description = "Região AWS padrão do projeto."
   type        = string
-  default     = "sa-east-1"
+  default     = "us-east-1"
 }
 
 variable "github_owner" {
@@ -29,6 +29,18 @@ variable "github_repo" {
   description = "Nome do repositório no GitHub."
   type        = string
   default     = "integracao-casa-inteligente-aws"
+}
+
+variable "github_owner_id" {
+  description = "ID numérico do dono no GitHub, para o formato imutável do sub do OIDC (gh api repos/<dono>/<repo> --jq .owner.id). Público, não é segredo."
+  type        = number
+  default     = null
+}
+
+variable "github_repo_id" {
+  description = "ID numérico do repositório no GitHub, para o formato imutável do sub do OIDC (gh api repos/<dono>/<repo> --jq .id). Público, não é segredo."
+  type        = number
+  default     = null
 }
 
 variable "create_github_oidc_provider" {

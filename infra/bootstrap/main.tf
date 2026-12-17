@@ -7,6 +7,14 @@ locals {
   bucket_name = "${var.project}-tfstate-${local.account_id}-${var.region}"
   repo_full   = "${var.github_owner}/${var.github_repo}"
 
+  # O GitHub emite o "sub" do OIDC em dois formatos: o clássico, repo:<dono>/<repo>, e o
+  # imutável, repo:<dono>@<id do dono>/<repo>@<id do repo>, padrão em repositórios novos.
+  # Aceitar os dois mantém as roles funcionando se o formato do repositório mudar.
+  repo_subject_prefixes = compact([
+    "repo:${local.repo_full}",
+    var.github_owner_id != null && var.github_repo_id != null ? "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}" : "",
+  ])
+
   tags = {
     project     = var.project
     environment = "shared"
