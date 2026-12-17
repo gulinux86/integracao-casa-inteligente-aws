@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # o upload-sarif consulta a execução do workflow
   security-events: write
 
 env:
