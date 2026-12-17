@@ -16,3 +16,14 @@
   - `hadolint`: sem achados.
   - `docker compose up -d` (com `SERVICE_PORT=18080`, porque a 8080 estava ocupada na máquina): `/health` → 200 `{"status":"UP"}`; `/dispositivos` → 200 com o corpo do stub; cenário 500 → 503 `application/problem+json` com `Retry-After: 30`; contêiner com `ReadonlyRootfs=true`, `CapDrop=[ALL]`; token falso ausente dos logs.
 - **Falta (usuário)**: smoke test único contra a API real depois do deploy, para confirmar os itens 3 a 6 de `docs/open-questions.md`.
+
+## Mudança 03: IaC da plataforma AWS (`m03-iac-plataforma-aws`)
+
+- **Feito**: módulos `network`, `ecr`, `alb`, `ecs-service`, `secrets` (com README); raízes `envs/dev` (1 NAT, 1–2 tasks) e `envs/prod` (NAT por AZ, 2–6 tasks) com backend S3 `use_lockfile`; segredo sem versão no Terraform; execution role e task role separadas com permissions boundary; `docs/token-rotation.md`, `docs/checkov-findings.md`, `.trivyignore.yaml`; ADRs 007 a 011. Política de deploy do bootstrap sem `s3:*`.
+- **Verificado**:
+  - `terraform init -backend=false && terraform validate` em `envs/dev`, `envs/prod` e nos 5 módulos: ok.
+  - `terraform fmt -check -recursive infra`: ok.
+  - `tflint --recursive` (ruleset AWS 0.50.0): 0 achados.
+  - `checkov -d infra --framework terraform`: 275 aprovados, 0 reprovados, 46 suprimidos com justificativa.
+  - `trivy config --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml .`: 0 achados.
+- **Falta (usuário)**: `init` com `-backend-config`, `apply -target=module.ecr`, push da primeira imagem, `apply` completo do dev e gravação do token (`docs/ARCHITECTURE.md` e `docs/token-rotation.md`).

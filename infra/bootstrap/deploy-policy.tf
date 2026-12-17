@@ -265,8 +265,13 @@ data "aws_iam_policy_document" "deploy" {
 
   # ---- S3 dos access logs do ALB ----
   statement {
-    sid       = "AlbLogBuckets"
-    actions   = ["s3:*"]
+    sid = "AlbLogBuckets"
+    actions = [
+      "s3:CreateBucket", "s3:DeleteBucket", "s3:ListBucket", "s3:ListBucketVersions",
+      "s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:PutBucketPublicAccessBlock",
+      "s3:PutEncryptionConfiguration", "s3:PutLifecycleConfiguration", "s3:PutBucketTagging",
+      "s3:PutBucketOwnershipControls", "s3:DeleteObject", "s3:DeleteObjectVersion",
+    ]
     resources = flatten([for p in local.env_prefixes : ["${local.arn_prefix.s3}${p}-*", "${local.arn_prefix.s3}${p}-*/*"]])
   }
 

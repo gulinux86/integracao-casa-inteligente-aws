@@ -1,2 +1,14 @@
-# Achados aceitos, cada um com justificativa. Mantido em sincronia com docs/checkov-findings.md.
-misconfigurations: []
+# Achados aceitos do `trivy config`, cada um com justificativa. Espelha docs/checkov-findings.md.
+misconfigurations:
+  - id: AWS-0053
+    paths:
+      - "infra/modules/alb/main.tf"
+    statement: "O ALB é público por definição: é a porta de entrada do serviço. As tasks ficam em subnets privadas."
+  - id: AWS-0054
+    paths:
+      - "infra/modules/alb/main.tf"
+    statement: "Listener HTTP só existe sem certificate_arn (sem domínio). Com certificado, HTTP redireciona para HTTPS."
+  - id: AWS-0104
+    paths:
+      - "infra/modules/ecs-service/main.tf"
+    statement: "Saída das tasks limitada à porta 443; o destino é a API do parceiro e APIs da AWS, com IPs dinâmicos."

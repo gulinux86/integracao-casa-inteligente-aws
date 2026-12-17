@@ -10,3 +10,8 @@ Formato: contexto, decisão, alternativas consideradas, consequências. Status p
 | [004](004-layout-do-state.md) | Layout do state: bootstrap local e backend S3 com lock nativo | aceito |
 | [005](005-resiliencia-resilience4j.md) | Resiliência com Resilience4j e Spring Boot 4.0 | aceito |
 | [006](006-imagem-base-distroless.md) | Imagem base distroless Debian 13 | aceito |
+| [007](007-permissions-boundary.md) | Permissions boundary nas roles criadas pelo pipeline | aceito |
+| [008](008-rede-e-nat.md) | Rede em duas AZs e NAT por variável | aceito |
+| [009](009-https-opcional.md) | HTTPS quando houver certificado | aceito |
+| [010](010-segredo-e-kms.md) | Token no Secrets Manager lido em runtime; KMS gerenciada por padrão | aceito |
+| [011](011-health-check-independente.md) | `/health` não depende do parceiro | aceito |
