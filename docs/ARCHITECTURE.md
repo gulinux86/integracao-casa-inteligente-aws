@@ -121,13 +121,13 @@ A região (`sa-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.h
 
 ### Checklist de configuração do GitHub (manual, uma vez)
 
-- [ ] **Branch protection / ruleset na `main`**: exigir pull request; exigir revisão dos CODEOWNERS; descartar aprovações em novos commits; bloquear force push e exclusão.
-- [ ] **Checks obrigatórios** na `main`: `Build e testes (Maven)`, `Lint do Dockerfile (hadolint)`, `Segredos no diff (gitleaks)`, `Dependências (trivy fs)`, `Imagem e scan (trivy image)`.
-- [ ] **Environment `dev`**: "Deployment branches" = Selected branches, só `main`.
-- [ ] **Environment `prod`**: o mesmo, mais revisores obrigatórios. A política de branches é o que impede um branch de declarar o environment e obter o claim em que a role de deploy confia.
+- [x] **Branch protection na `main`**: exigir pull request (0 aprovações: com um único mantenedor, o GitHub não deixa o autor aprovar o próprio PR; com um segundo revisor, subir para 1 e exigir CODEOWNERS); descartar aprovações em novos commits; conversas resolvidas; bloquear force push e exclusão.
+- [x] **Checks obrigatórios** na `main`: `Build e testes (Maven)`, `Lint do Dockerfile (hadolint)`, `Segredos no diff (gitleaks)`, `Dependências (trivy fs)`, `Imagem e scan (trivy image)`, `Documentação (links, âncoras, pendências)`.
+- [x] **Environment `dev`**: "Deployment branches" = Selected branches, só `main`.
+- [x] **Environment `prod`**: o mesmo, mais revisores obrigatórios. A política de branches é o que impede um branch de declarar o environment e obter o claim em que a role de deploy confia.
 - [ ] **Actions → General**: "Workflow permissions" = Read repository contents; desmarcar "Allow GitHub Actions to create and approve pull requests"; exigir aprovação para workflows de colaboradores externos.
 - [ ] **Code security**: habilitar Dependabot alerts e security updates, secret scanning e push protection; code scanning recebe os SARIF do Trivy.
-- [ ] Secrets e variável da tabela acima.
+- [x] Secrets e variável da tabela acima.
 
 ### O que só uma execução real prova (evidências para `docs/evidence/`)
 
