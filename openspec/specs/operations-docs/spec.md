@@ -1,7 +1,7 @@
 # operations-docs Specification
 
 ## Purpose
-TBD - created by archiving change m07-docs-runbook-custo-pdf. Update Purpose after archive.
+Runbook dos incidentes prováveis e post-mortem simulado para treino.
 ## Requirements
 ### Requirement: Runbook dos seis cenários
 `docs/runbook.md` DEVE (SHALL) cobrir token expirado (401), parceiro com 5xx/timeouts e circuito aberto, deploy revertido, crash loop/OOM, AccessDenied no segredo ou no KMS e 5xx do ALB sem erro do parceiro, cada um com sintoma, alarme, confirmação, consulta de Logs Insights, comandos da AWS CLI, mitigação e escalonamento.

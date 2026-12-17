@@ -1,7 +1,7 @@
 # architecture-docs Specification
 
 ## Purpose
-TBD - created by archiving change m07-docs-runbook-custo-pdf. Update Purpose after archive.
+Documento de arquitetura e operação, ADRs, verificação automática da documentação e PDF.
 ## Requirements
 ### Requirement: Documento de arquitetura e operação
 `docs/ARCHITECTURE.md` DEVE (SHALL) conter contexto, diagrama com fonte Mermaid e imagem renderizada versionada, fluxo de requisição, rede, modelo de segurança, CI/CD, observabilidade, resiliência, tabela de trade-offs, os comandos exatos para subir e destruir na ordem certa e a lista do que foi e do que não foi construído.

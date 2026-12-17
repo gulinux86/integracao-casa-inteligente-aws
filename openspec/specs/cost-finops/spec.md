@@ -1,7 +1,7 @@
 # cost-finops Specification
 
 ## Purpose
-TBD - created by archiving change m07-docs-runbook-custo-pdf. Update Purpose after archive.
+Estimativa de custo mensal com fontes e datas e recomendações de FinOps.
 ## Requirements
 ### Requirement: Estimativa com fonte e data
 `docs/custo-finops.md` DEVE (SHALL) estimar o custo mensal do dev e do prod por recurso, com fórmula, premissas, fonte e data de cada preço, todos marcados como estimativa, e a diferença para `us-east-1`.
