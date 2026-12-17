@@ -4,7 +4,7 @@
 Imagem de contêiner multi-stage, não-root, com raiz somente leitura, e ambiente local com WireMock.
 ## Requirements
 ### Requirement: Imagem multi-stage não-root
-A imagem DEVE (SHALL) ser construída em dois estágios (Maven para build e montagem de uma JRE mínima com `jlink`; distroless `cc-debian13` para execução), rodar com usuário numérico não-root, sem shell, com `-XX:MaxRAMPercentage`, jar em camadas e label `org.opencontainers.image.revision` com o SHA do git.
+A imagem DEVE (SHALL) ser construída em dois estágios (Maven para build; `eclipse-temurin:21-jdk` para montar uma JRE mínima com `jlink`; distroless `cc-debian13` para execução), rodar com usuário numérico não-root, sem shell, com `-XX:MaxRAMPercentage`, jar em camadas e label `org.opencontainers.image.revision` com o SHA do git.
 
 #### Scenario: Usuário da imagem
 - **WHEN** alguém inspeciona a imagem

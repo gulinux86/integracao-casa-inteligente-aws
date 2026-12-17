@@ -4,7 +4,7 @@ O `trivy image` do pipeline apontava 9 CVEs HIGH na imagem do serviço, todas em
 
 ## What Changes
 
-- Runtime passa a ser `gcr.io/distroless/cc-debian13:nonroot` com uma JRE 21 mínima montada por `jlink` no estágio de build.
+- Runtime passa a ser `gcr.io/distroless/cc-debian13:nonroot` com uma JRE 21 mínima montada por `jlink` num estágio próprio a partir de `eclipse-temurin:21-jdk-noble`, separado da imagem do Maven.
 - O `ci.yml` sobe o contêiner (raiz somente leitura, sem capabilities) e confere `/health` e `/dispositivos`.
 - O gate do `trivy image` falha em HIGH, além de CRITICAL.
 
