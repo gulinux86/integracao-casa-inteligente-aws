@@ -15,3 +15,5 @@ Formato: contexto, decisão, alternativas consideradas, consequências. Status p
 | [009](009-https-opcional.md) | HTTPS quando houver certificado | aceito |
 | [010](010-segredo-e-kms.md) | Token no Secrets Manager lido em runtime; KMS gerenciada por padrão | aceito |
 | [011](011-health-check-independente.md) | `/health` não depende do parceiro | aceito |
+| [012](012-deploy-rolling-com-rollback.md) | Deploy rolling com circuit breaker, smoke test e rollback | aceito |
+| [013](013-scanners-por-imagem-fixada.md) | Scanners no CI por imagem fixada por digest | aceito |

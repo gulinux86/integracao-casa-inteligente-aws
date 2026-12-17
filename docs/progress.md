@@ -27,3 +27,14 @@
   - `checkov -d infra --framework terraform`: 275 aprovados, 0 reprovados, 46 suprimidos com justificativa.
   - `trivy config --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml .`: 0 achados.
 - **Falta (usuário)**: `init` com `-backend-config`, `apply -target=module.ecr`, push da primeira imagem, `apply` completo do dev e gravação do token (`docs/ARCHITECTURE.md` e `docs/token-rotation.md`).
+
+## Mudança 04: pipelines de CI/CD (`m04-pipelines-ci-cd`)
+
+- **Feito**: `ci.yml`, `infra-plan.yml`, `deploy.yml`; `CODEOWNERS`, template de PR, Dependabot (Actions, Maven, Docker, Terraform); seção de CI/CD em `docs/ARCHITECTURE.md` com variáveis, checklist do GitHub e evidências; ADRs 012 e 013.
+- **Verificado**:
+  - `actionlint` 1.7.12 (com shellcheck): 0 achados.
+  - Todas as actions de terceiros fixadas por SHA de 40 caracteres (`grep`); scanners por imagem fixada por digest.
+  - Referências a segredos/variáveis: só `AWS_REGION`, `AWS_PLAN_ROLE_ARN`, `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, `APPLY_ENABLED` (variáveis) e `INFRACOST_API_KEY` (segredo opcional), todas documentadas.
+  - Nenhuma chave AWS nos workflows (`grep aws-access-key-id|AWS_SECRET_ACCESS_KEY`).
+- **Só uma execução real prova**: comentário do plan no PR, aprovação do environment, smoke test e rollback (lista de evidências em `docs/ARCHITECTURE.md`).
+- **Falta (usuário)**: criar o repositório no GitHub, configurar variáveis e o checklist, capturar as evidências.

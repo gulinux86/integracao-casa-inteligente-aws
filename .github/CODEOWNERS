@@ -1,0 +1,5 @@
+# Toda mudança precisa de revisão do dono. Infra, pipelines e bootstrap são os caminhos sensíveis.
+*                       @gulinux86
+/infra/                 @gulinux86
+/infra/bootstrap/       @gulinux86
+/.github/               @gulinux86

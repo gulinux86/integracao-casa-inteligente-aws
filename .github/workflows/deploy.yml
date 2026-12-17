@@ -1,0 +1,275 @@
+# Deploy do dev a partir da main: CI completo -> build e push da imagem (tag = SHA) ->
+# terraform plan -> aprovação do environment "production" -> apply do plan salvo ->
+# smoke test -> rollback para a task definition anterior se algo falhar.
+#
+# Chave de segurança: a variável de repositório APPLY_ENABLED (padrão ausente/false)
+# faz o workflow parar depois do plan, sem criar recursos pagos.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "service/**"
+      - "infra/envs/**"
+      - "infra/modules/**"
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nunca dois deploys do mesmo ambiente ao mesmo tempo; o segundo espera (não cancela um apply no meio).
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.3"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  AWS_REGION: ${{ vars.AWS_REGION || 'sa-east-1' }}
+  NAME_PREFIX: casa-inteligente-dev
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  build-push:
+    name: Build e push para o ECR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: ci
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-build-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - id: meta
+        name: Repositório e tag
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          repo="${NAME_PREFIX}-service"
+          if ! aws ecr describe-repositories --repository-names "$repo" >/dev/null 2>&1; then
+            echo "::error::Repositório ECR $repo não existe. Rode o primeiro apply do dev (ver docs/ARCHITECTURE.md, 'Como subir')."
+            exit 1
+          fi
+          echo "image=${REGISTRY}/${repo}" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: push
+        name: Build e push (tag imutável = SHA do git)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: service
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Registrar o digest
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Imagem publicada"
+            echo ""
+            echo "- Tag: \`${TAG}\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Referência imutável: \`${IMAGE}@${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  plan:
+    name: terraform plan (dev)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: build-push
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/envs/dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-plan-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: terraform init
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: terraform init -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      - name: terraform plan
+        env:
+          IMAGE_TAG: ${{ needs.build-push.outputs.image_tag }}
+        run: |
+          terraform plan -lock-timeout=120s -no-color -var "image_tag=${IMAGE_TAG}" -out=tfplan | tee plan.txt
+          {
+            echo "### terraform plan (dev)"
+            echo ""
+            grep -E '^(Plan:|No changes)' plan.txt || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Aviso quando o apply está desligado
+        if: vars.APPLY_ENABLED != 'true'
+        working-directory: .
+        run: |
+          echo "APPLY_ENABLED diferente de true. O workflow para aqui, sem criar nem alterar recursos." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tfplan-dev-${{ github.sha }}
+          path: |
+            infra/envs/dev/tfplan
+            infra/envs/dev/plan.txt
+          retention-days: 3
+
+  apply:
+    name: Apply, smoke test e rollback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: [build-push, plan]
+    if: vars.APPLY_ENABLED == 'true'
+    # Revisores obrigatórios configurados no environment (docs/ARCHITECTURE.md). O token OIDC
+    # deste job tem sub "environment:production", aceito pela trust policy da role de deploy.
+    environment:
+      name: production
+      url: ${{ steps.smoke.outputs.url }}
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/envs/dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tfplan-dev-${{ github.sha }}
+          path: infra/envs/dev
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-apply-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: terraform init
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: terraform init -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      - name: Guardar a task definition em produção (alvo do rollback)
+        id: previous
+        run: |
+          # shellcheck disable=SC2016 # backticks são literais JMESPath do --query
+          td=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
+                 --query 'services[?status==`ACTIVE`].taskDefinition | [0]' --output text 2>/dev/null || true)
+          if [ "$td" = "None" ]; then td=""; fi
+          echo "task_definition=${td}" >> "$GITHUB_OUTPUT"
+          echo "Task definition anterior: ${td:-nenhuma (primeiro deploy)}"
+
+      - name: terraform apply (plan salvo e aprovado)
+        run: terraform apply -lock-timeout=120s -no-color tfplan
+
+      - name: Smoke test
+        id: smoke
+        run: |
+          url=$(terraform output -raw service_url)
+          expected=$(terraform output -raw task_definition_arn)
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+
+          aws ecs wait services-stable --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service"
+
+          # shellcheck disable=SC2016 # backticks são literais JMESPath do --query
+          running=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
+                      --query 'services[0].deployments[?status==`PRIMARY`].[taskDefinition,rolloutState]' --output text)
+          echo "Deployment primário: ${running}"
+          case "$running" in
+            "${expected}"*COMPLETED) echo "Revisão nova está rodando." ;;
+            *) echo "::error::Esperado ${expected} COMPLETED, encontrado: ${running}"; exit 1 ;;
+          esac
+
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${url}/health" || true)
+            if [ "$code" = "200" ]; then echo "/health 200 na tentativa ${i}"; break; fi
+            sleep 6
+          done
+          [ "$code" = "200" ] || { echo "::error::/health respondeu ${code}"; exit 1; }
+
+          # /dispositivos depende do token (passo manual). Só registra o status, não reprova o deploy.
+          dev_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "${url}/dispositivos" || true)
+          {
+            echo "### Smoke test"
+            echo ""
+            echo "- URL: ${url}"
+            echo "- Task definition: \`${expected}\`"
+            echo "- \`/health\`: 200"
+            echo "- \`/dispositivos\`: ${dev_code} (503 credential-unavailable = token ainda não cadastrado)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rollback para a task definition anterior
+        if: failure() && steps.previous.outputs.task_definition != ''
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.task_definition }}
+        run: |
+          echo "::warning::Deploy falhou. Voltando o service para ${PREVIOUS}."
+          aws ecs update-service --cluster "${NAME_PREFIX}-cluster" --service "${NAME_PREFIX}-service" \
+            --task-definition "${PREVIOUS}" --no-cli-pager > /dev/null
+          aws ecs wait services-stable --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service"
+          {
+            echo "### Rollback executado"
+            echo ""
+            echo "O service voltou para \`${PREVIOUS}\`. O state do Terraform aponta para a revisão nova;"
+            echo "o próximo deploy da main reconcilia. Ver docs/runbook.md, cenário 3."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Deploy revertido para ${PREVIOUS}."
+          exit 1
