@@ -32,6 +32,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "api-key.required=false",
         "partner.read-timeout=500ms",
         "partner.retry-after=30s",
         "resilience4j.retry.instances.partner.wait-duration=10ms",

@@ -152,6 +152,12 @@ variable "secret_arn" {
   type        = string
 }
 
+variable "api_key_secret_arn" {
+  description = "ARN do segredo da API key dos clientes (null desliga a exigência na aplicação)."
+  type        = string
+  default     = null
+}
+
 variable "kms_key_arn" {
   description = "CMK do segredo (null quando usa a chave gerenciada)."
   type        = string

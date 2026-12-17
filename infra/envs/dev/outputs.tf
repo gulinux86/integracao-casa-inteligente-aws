@@ -42,3 +42,8 @@ output "alarm_topic_arn" {
   description = "Tópico SNS dos alarmes."
   value       = module.observability.sns_topic_arn
 }
+
+output "api_key_secret_arn" {
+  description = "ARN do segredo da API key dos clientes (use em put-secret-value). Sem valor."
+  value       = module.secrets.api_key_secret_arn
+}

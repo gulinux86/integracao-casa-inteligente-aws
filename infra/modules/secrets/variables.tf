@@ -9,6 +9,12 @@ variable "use_customer_managed_kms" {
   default     = false
 }
 
+variable "create_api_key_secret" {
+  description = "Cria o segredo da API key dos clientes (RT08)."
+  type        = bool
+  default     = true
+}
+
 variable "recovery_window_in_days" {
   description = "Janela de recuperação ao apagar o segredo: 0 (imediato) ou de 7 a 30 dias."
   type        = number

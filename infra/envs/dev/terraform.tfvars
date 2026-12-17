@@ -18,3 +18,7 @@ ecr_force_delete            = true
 alb_deletion_protection     = false
 enable_alb_access_logs      = false
 container_insights          = true
+
+# RT08: WAF desligado no dev por custo; API key exigida nos dois ambientes.
+enable_waf      = false
+require_api_key = true

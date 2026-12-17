@@ -171,3 +171,22 @@ variable "github_repository" {
   type        = string
   default     = "gulinux86/integracao-casa-inteligente-aws"
 }
+
+# ---------- Proteção do endpoint público (RT08) ----------
+variable "enable_waf" {
+  description = "AWS WAF no ALB (custo fixo mensal por Web ACL e regras, mais requisições)."
+  type        = bool
+  default     = false
+}
+
+variable "waf_rate_limit_per_5min" {
+  description = "Limite de requisições por IP em 5 minutos no WAF."
+  type        = number
+  default     = 300
+}
+
+variable "require_api_key" {
+  description = "Cria o segredo da API key e exige X-API-Key em /dispositivos."
+  type        = bool
+  default     = true
+}

@@ -59,6 +59,13 @@ token:
   secret-id: ${TOKEN_SECRET_ID:}
   cache-ttl: ${TOKEN_CACHE_TTL:300s}
 
+# Autenticação de clientes em /dispositivos (RT08). /health nunca exige a chave.
+api-key:
+  required: ${API_KEY_REQUIRED:true}
+  secret-id: ${API_KEY_SECRET_ID:}
+  cache-ttl: ${API_KEY_CACHE_TTL:300s}
+  header: X-API-Key
+
 resilience4j:
   retry:
     instances:

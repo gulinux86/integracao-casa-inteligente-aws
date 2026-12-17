@@ -286,6 +286,15 @@ data "aws_iam_policy_document" "deploy" {
     )
   }
   statement {
+    sid = "WafLogDelivery"
+    # Entrega de logs do WAF para o CloudWatch Logs: a AWS exige Resource "*" nessas ações.
+    actions = [
+      "logs:CreateLogDelivery", "logs:DeleteLogDelivery", "logs:GetLogDelivery", "logs:ListLogDeliveries",
+      "logs:PutResourcePolicy", "logs:DescribeResourcePolicies",
+    ]
+    resources = ["*"]
+  }
+  statement {
     sid       = "WafAssociateProjectAlb"
     actions   = ["wafv2:AssociateWebACL", "wafv2:DisassociateWebACL", "elasticloadbalancing:SetWebAcl"]
     resources = [for p in local.env_prefixes : "${local.arn_prefix.elb}:loadbalancer/app/${p}-*/*"]

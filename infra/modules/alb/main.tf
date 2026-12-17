@@ -37,7 +37,7 @@ resource "aws_vpc_security_group_ingress_rule" "https" {
 
 resource "aws_lb" "this" {
   # checkov:skip=CKV2_AWS_20: com certificate_arn o listener HTTP redireciona para HTTPS; sem domínio não há como (docs/checkov-findings.md)
-  # checkov:skip=CKV2_AWS_28: o WAF é associado pelo módulo waf quando enable_waf = true (Mudança 06)
+  # checkov:skip=CKV2_AWS_28: o WAF é associado pelo módulo waf quando enable_waf = true (prod: true; dev: false por custo)
   # checkov:skip=CKV_AWS_150: deletion_protection é variável (true em prod, false em dev para permitir destroy)
   # checkov:skip=CKV_AWS_91: access logs controlados por enable_access_logs (custo; docs/checkov-findings.md)
   name                       = "${var.name_prefix}-alb"

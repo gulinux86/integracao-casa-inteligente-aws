@@ -76,3 +76,19 @@ aws secretsmanager update-secret-version-stage --secret-id "$SECRET_ID" \
 - Criar `aws_secretsmanager_secret_version` no Terraform (o valor iria para o state).
 - Usar `--secret-string "<token>"` na linha de comando (fica no histórico e no `ps`).
 - Ligar log `DEBUG` em clientes HTTP (registram cabeçalhos).
+
+## API key dos clientes (`X-API-Key`)
+
+O mesmo padrão vale para a chave que os clientes enviam em `/dispositivos` (segredo `casa-inteligente-<env>-api-key`, ADR 016). Diferente do token do parceiro, ela é gerada por nós:
+
+```bash
+API_KEY_SECRET=$(terraform -chdir=infra/envs/dev output -raw api_key_secret_arn)
+openssl rand -base64 32 | tr -d '\n' | aws secretsmanager put-secret-value --secret-id "$API_KEY_SECRET" --secret-string file:///dev/stdin
+```
+
+Para entregar a chave a um cliente, leia-a uma vez por um canal seguro (cofre de senhas do time), nunca por chat ou e-mail. Para trocar sem derrubar clientes: combine a janela, grave a chave nova, avise os clientes, e lembre que as tasks aceitam a chave antiga por até 5 minutos (cache). Validação:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' "$URL/dispositivos"                          # esperado: 401
+curl -s -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $(cat /caminho/seguro)" "$URL/dispositivos"   # esperado: 200
+```

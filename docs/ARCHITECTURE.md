@@ -50,3 +50,33 @@ O token do parceiro **não** é variável nem segredo do GitHub: o pipeline nunc
 | Smoke test verde e digest da imagem | Resumo da execução do `deploy.yml` |
 | Rollback | Fazer um deploy com `/health` quebrado de propósito em um branch de teste e mostrar o resumo "Rollback executado" |
 | Achados no Security → Code scanning | Print da lista de alertas do Trivy |
+
+## Endurecimento da task e da imagem
+
+| Controle | Onde | Estado |
+|---|---|---|
+| Usuário não-root (`65532`) | Dockerfile e task definition (`user`) | feito |
+| Sistema de arquivos raiz somente leitura, só `/tmp` gravável | `readonlyRootFilesystem = true` + volume `tmp` | feito |
+| Todas as capabilities do Linux removidas | `linuxParameters.capabilities.drop = ["ALL"]` | feito |
+| Sem modo privilegiado | `privileged = false` (o Fargate também não permite) | feito |
+| `initProcessEnabled` (reaproveita zumbis, repassa sinais) | task definition | feito |
+| Limites de recursos | CPU e memória da task; `-XX:MaxRAMPercentage=75` e `ExitOnOutOfMemoryError` na JVM; `ulimit nofile` | feito |
+| `no-new-privileges` | `security_opt` no compose | feito localmente; **no Fargate não existe** (`dockerSecurityOptions` só vale para EC2). Mitigação equivalente: usuário não-root, nenhuma capability (sem `CAP_SETUID`), imagem distroless sem binários setuid nem shell |
+| Imagem sem shell, sem gerenciador de pacotes | distroless Debian 13 | feito |
+| Sem ECS Exec | `enable_execute_command = false` | feito (ligar temporariamente exige mudança revisada) |
+| Logs sem segredos | formatter com mascaramento, WAF com campos redigidos | feito |
+
+## Modelo de ameaças (resumo)
+
+| Ativo | Ponto de entrada | Ameaça | Mitigação |
+|---|---|---|---|
+| Token do parceiro | Secrets Manager, memória da task | Vazamento por log, imagem, repositório, state ou pipeline | Segredo sem versão no Terraform; leitura só pela task role com ARN exato; Deny explícito de `GetSecretValue` nas roles do GitHub; formatter que mascara; gitleaks no CI e no pre-commit |
+| Token do parceiro | Chamada HTTPS ao parceiro | Interceptação | TLS até o parceiro; saída só na 443 pelo NAT |
+| Dados da conta (`/dispositivos`) | ALB público | Acesso não autorizado | `X-API-Key` com comparação em tempo constante (ADR 016); WAF no prod |
+| Disponibilidade | ALB público | Abuso de volume, bots | WAF com limite por IP (prod); autoscaling com teto; circuit breaker protege o parceiro |
+| Disponibilidade | Parceiro | Lentidão ou queda em cascata | Timeouts, retry com jitter limitado, circuit breaker, `/health` independente |
+| Conta AWS | GitHub Actions | Workflow malicioso ou action comprometida assume role | OIDC com `sub` exato (PR para plan, `main`/`production` para deploy); actions por SHA; permissões mínimas; aprovação do environment; boundary nas roles criadas |
+| Conta AWS | Role de deploy | Escalada de privilégio via IAM | Escrita só no prefixo/tag do projeto; `CreateRole`/`PutRolePolicy` só com o permissions boundary (ADR 007) |
+| State do Terraform | Bucket S3 | Leitura ou corrupção | Bucket privado, só TLS, SSE-KMS, versionado, `prevent_destroy`; sem segredos no state |
+| Imagem | ECR | Imagem trocada ou vulnerável | Tags imutáveis, scan no push, Trivy no CI falhando em CRITICAL, deploy por SHA |
+| Tasks | Rede | Movimento lateral | Subnets privadas sem IP público; SG aceita só o ALB; SG padrão fechado; flow logs de rejeições |

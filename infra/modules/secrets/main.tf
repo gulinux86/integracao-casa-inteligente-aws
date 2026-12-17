@@ -40,3 +40,14 @@ resource "aws_secretsmanager_secret" "partner_token" {
   kms_key_id              = var.use_customer_managed_kms ? aws_kms_key.this[0].arn : null
   recovery_window_in_days = var.recovery_window_in_days
 }
+
+# Chave que os clientes enviam em X-API-Key (RT08). Também sem versão: valor cadastrado à mão.
+resource "aws_secretsmanager_secret" "api_key" {
+  # checkov:skip=CKV2_AWS_57: rotação da API key exige coordenar com os clientes; processo manual em docs/token-rotation.md
+  # checkov:skip=CKV_AWS_149: CMK opcional (use_customer_managed_kms); padrão aws/secretsmanager
+  count                   = var.create_api_key_secret ? 1 : 0
+  name                    = "${var.name_prefix}-api-key"
+  description             = "API key exigida dos clientes em /dispositivos. Valor cadastrado manualmente."
+  kms_key_id              = var.use_customer_managed_kms ? aws_kms_key.this[0].arn : null
+  recovery_window_in_days = var.recovery_window_in_days
+}

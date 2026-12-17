@@ -18,3 +18,7 @@ ecr_force_delete            = false
 alb_deletion_protection     = true
 enable_alb_access_logs      = true
 container_insights          = true
+
+# RT08
+enable_waf      = true
+require_api_key = true

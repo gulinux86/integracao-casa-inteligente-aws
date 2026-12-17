@@ -68,16 +68,16 @@ resource "aws_iam_role_policy" "execution" {
 # ---------- IAM: task role (a aplicação) ----------
 resource "aws_iam_role" "task" {
   name                 = "${var.name_prefix}-task"
-  description          = "Aplicacao: le somente o segredo do token do parceiro"
+  description          = "Aplicacao: le somente os segredos do token do parceiro e da API key"
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_trust.json
   permissions_boundary = var.permissions_boundary_arn
 }
 
 data "aws_iam_policy_document" "task" {
   statement {
-    sid       = "ReadPartnerToken"
+    sid       = "ReadOwnSecrets"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [var.secret_arn]
+    resources = compact([var.secret_arn, var.api_key_secret_arn])
   }
 
   dynamic "statement" {
@@ -188,8 +188,10 @@ resource "aws_ecs_task_definition" "this" {
         hardLimit = 65536
       }]
       environment = [for k, v in merge(var.environment_variables, {
-        TOKEN_SECRET_ID = var.secret_arn
-        AWS_REGION      = local.region
+        TOKEN_SECRET_ID   = var.secret_arn
+        AWS_REGION        = local.region
+        API_KEY_REQUIRED  = var.api_key_secret_arn == null ? "false" : "true"
+        API_KEY_SECRET_ID = coalesce(var.api_key_secret_arn, "")
       }) : { name = k, value = v }]
       logConfiguration = {
         logDriver = "awslogs"

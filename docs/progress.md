@@ -50,3 +50,13 @@
   - `actionlint` depois do passo novo no `ci.yml`: 0 achados.
 - **Falta (usuário)**: confirmar a assinatura de e-mail do SNS se `alarm_email` for definido; opcionalmente, conferir os padrões no console com "Test pattern" do CloudWatch Logs.
 - **Tracing (Nível 3)**: não feito; ADR 014 com o caminho.
+
+## Mudança 06: endurecimento e extras (`m06-hardening-e-extras`)
+
+- **Feito**: RT08 completo: módulo `waf` (regras gerenciadas common e known bad inputs, limite de 300 req/5 min por IP com 429, logs com `x-api-key` e `authorization` redigidos; `enable_waf` true no prod, false no dev) e API key em `/dispositivos` (segundo segredo sem valor no Terraform, filtro com comparação em tempo constante, 401 sem detalhes, `/health` livre). Tabela de endurecimento e modelo de ameaças em `docs/ARCHITECTURE.md`. ADRs 016 (API key na aplicação, com API Gateway e Cognito/JWT como alternativas), 017 (WAF por ambiente) e 018 (blue/green não implementado, com caminho de migração).
+- **Verificado**:
+  - `mvn -B verify`: 38 testes, 0 falhas (novos: `ApiKeyFilterTest` com 7 casos, `ApiKeyIntegrationTest` com 4, guarda de configuração da API key); `check_metric_filters.py`: ok.
+  - `terraform validate` em bootstrap, dev, prod e no módulo `waf`; `tflint`: 0 achados; `checkov`: 307 aprovados, 0 reprovados, 55 suprimidos com justificativa; `trivy config`: 0 achados.
+  - Imagem reconstruída: `trivy image --severity CRITICAL --exit-code 1`: 0 CRITICAL.
+- **Não feito (Nível 3)**: RT07 blue/green (ADR 018); tracing (ADR 014, Mudança 05).
+- **Falta (usuário)**: cadastrar a API key (`docs/token-rotation.md`, seção "API key dos clientes").

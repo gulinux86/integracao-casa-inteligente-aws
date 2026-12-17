@@ -35,6 +35,17 @@ module "secrets" {
   name_prefix              = local.name_prefix
   use_customer_managed_kms = var.use_customer_managed_kms
   recovery_window_in_days  = var.secret_recovery_window_days
+  create_api_key_secret    = var.require_api_key
+}
+
+module "waf" {
+  source = "../../modules/waf"
+  count  = var.enable_waf ? 1 : 0
+
+  name_prefix         = local.name_prefix
+  alb_arn             = module.alb.alb_arn
+  rate_limit_per_5min = var.waf_rate_limit_per_5min
+  log_retention_days  = var.log_retention_days
 }
 
 module "alb" {
@@ -72,6 +83,7 @@ module "ecs_service" {
   container_insights = var.container_insights
 
   secret_arn               = module.secrets.secret_arn
+  api_key_secret_arn       = module.secrets.api_key_secret_arn
   kms_key_arn              = module.secrets.kms_key_arn
   permissions_boundary_arn = local.permissions_boundary_arn
 

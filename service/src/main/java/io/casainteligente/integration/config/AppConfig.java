@@ -1,5 +1,6 @@
 package io.casainteligente.integration.config;
 
+import io.casainteligente.integration.security.ApiKeySource;
 import io.casainteligente.integration.token.EnvTokenProvider;
 import io.casainteligente.integration.token.SecretsManagerTokenProvider;
 import io.casainteligente.integration.token.TokenProvider;
@@ -8,6 +9,7 @@ import java.time.Clock;
 import java.util.Arrays;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -34,7 +36,36 @@ public class AppConfig {
     }
 
     @Bean
-    TokenProvider tokenProvider(TokenProperties props, Environment env, Clock clock) {
+    @Lazy
+    SecretsManagerClient secretsManagerClient() {
+        // Default credential chain: on ECS this resolves the task role. Lazy: only built when a
+        // Secrets Manager-backed bean is actually requested.
+        return SecretsManagerClient.builder()
+                .httpClientBuilder(UrlConnectionHttpClient.builder())
+                .build();
+    }
+
+    @Bean
+    ApiKeySource apiKeySource(ApiKeyProperties props, Environment env, Clock clock,
+                              org.springframework.beans.factory.ObjectProvider<SecretsManagerClient> client) {
+        if (!props.required()) {
+            return () -> {
+                throw new IllegalStateException("API key not required");
+            };
+        }
+        if (props.secretId() == null || props.secretId().isBlank()) {
+            throw new IllegalStateException(
+                    "API_KEY_SECRET_ID is required when api-key.required=true (set API_KEY_REQUIRED=false only locally)");
+        }
+        SecretsManagerTokenProvider cached = new SecretsManagerTokenProvider(
+                id -> client.getObject().getSecretValue(r -> r.secretId(id)).secretString(),
+                props.secretId(), props.cacheTtl(), clock);
+        return cached::token;
+    }
+
+    @Bean
+    TokenProvider tokenProvider(TokenProperties props, Environment env, Clock clock,
+                                org.springframework.beans.factory.ObjectProvider<SecretsManagerClient> client) {
         if (props.source() == TokenProperties.Source.ENV) {
             boolean local = Arrays.asList(env.getActiveProfiles()).contains("local");
             if (!local) {
@@ -46,12 +77,8 @@ public class AppConfig {
         if (props.secretId() == null || props.secretId().isBlank()) {
             throw new IllegalStateException("TOKEN_SECRET_ID is required when token.source=aws");
         }
-        // Default credential chain: on ECS this resolves the task role.
-        SecretsManagerClient client = SecretsManagerClient.builder()
-                .httpClientBuilder(UrlConnectionHttpClient.builder())
-                .build();
         return new SecretsManagerTokenProvider(
-                id -> client.getSecretValue(r -> r.secretId(id)).secretString(),
+                id -> client.getObject().getSecretValue(r -> r.secretId(id)).secretString(),
                 props.secretId(), props.cacheTtl(), clock);
     }
 }

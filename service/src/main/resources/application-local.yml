@@ -3,3 +3,7 @@
 token:
   source: ${TOKEN_SOURCE:env}
   env-variable: PARTNER_TOKEN
+
+# Sem API key no ambiente local, a menos que API_KEY_REQUIRED=true seja passado.
+api-key:
+  required: ${API_KEY_REQUIRED:false}
