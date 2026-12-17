@@ -176,7 +176,7 @@ jobs:
             echo ""
             echo "- Tamanho: $(docker image inspect svc:ci --format '{{.Size}}' | awk '{printf "%.0f MB", $1/1000/1000}')"
             echo "- Usuário: $(docker image inspect svc:ci --format '{{.Config.User}}')"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # A JRE é montada com jlink: um módulo faltando só aparece rodando. Sobe o contêiner
       # como em produção (raiz somente leitura, sem capabilities), espera /health e faz uma
