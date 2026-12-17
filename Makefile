@@ -34,8 +34,9 @@ lint: ## tflint, actionlint e hadolint
 	$(ACTIONLINT)
 	$(HADOLINT) < service/Dockerfile
 
-test: ## Build e testes do serviço (Maven)
+test: ## Build e testes do serviço (Maven) + metric filters contra os logs dos testes
 	$(MVN) -B verify
+	python3 scripts/check_metric_filters.py
 
 image: ## Build da imagem do serviço
 	docker build --build-arg GIT_SHA=$$(git rev-parse --short HEAD 2>/dev/null || echo local) -t $(IMAGE) service

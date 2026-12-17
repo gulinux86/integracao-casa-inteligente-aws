@@ -83,3 +83,17 @@ module "ecs_service" {
     UPSTREAM_AUTH_SCHEME   = var.upstream_auth_scheme
   }
 }
+
+module "observability" {
+  source = "../../modules/observability"
+
+  name_prefix             = local.name_prefix
+  environment             = var.environment
+  log_group_name          = module.ecs_service.log_group_name
+  alarm_email             = var.alarm_email
+  alb_arn_suffix          = module.alb.alb_arn_suffix
+  target_group_arn_suffix = module.alb.target_group_arn_suffix
+  ecs_cluster_name        = module.ecs_service.cluster_name
+  ecs_service_name        = module.ecs_service.service_name
+  runbook_url             = "https://github.com/${var.github_repository}/blob/main/docs/runbook.md"
+}

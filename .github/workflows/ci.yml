@@ -40,6 +40,9 @@ jobs:
         working-directory: service
         run: mvn -B -ntp verify
 
+      - name: Logs reais casam com os metric filters do CloudWatch
+        run: python3 scripts/check_metric_filters.py
+
       - name: Resumo de cobertura
         if: always()
         run: |

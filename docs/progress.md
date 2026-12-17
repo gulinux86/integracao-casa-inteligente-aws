@@ -38,3 +38,15 @@
   - Nenhuma chave AWS nos workflows (`grep aws-access-key-id|AWS_SECRET_ACCESS_KEY`).
 - **Só uma execução real prova**: comentário do plan no PR, aprovação do environment, smoke test e rollback (lista de evidências em `docs/ARCHITECTURE.md`).
 - **Falta (usuário)**: criar o repositório no GitHub, configurar variáveis e o checklist, capturar as evidências.
+
+## Mudança 05: observabilidade e SLO (`m05-observabilidade-e-slo`)
+
+- **Feito**: módulo `observability` (8 metric filters a partir de `metric-filters.json`, SNS com e-mail opcional, 7 alarmes com link para o runbook, burn rate 14,4x e 6x como alarmes compostos, dashboard de SLIs), ligado em dev e prod; `scripts/check_metric_filters.py` no CI e no `make test`; `docs/slo.md`; ADRs 014 (tracing adiado) e 015.
+- **Verificado**:
+  - `terraform validate` no módulo, em dev e em prod: ok; `fmt -check`: ok; `tflint`: 0 achados.
+  - `checkov -d infra --framework terraform`: 297 aprovados, 0 reprovados, 48 suprimidos com justificativa.
+  - `trivy config` com `.trivyignore.yaml`: 0 achados (AWS-0095 do SNS aceito com justificativa).
+  - `mvn -B verify` + `python3 scripts/check_metric_filters.py`: 90 linhas de log reais dos cenários WireMock; os 8 padrões casam (ex.: `UpstreamUnauthorized` 1 linha, `CircuitOpen` 2, `DevicesErrors` 7) e nenhum casa com evento proibido. Teste negativo: com um log só de `/health` o script sai com código 1.
+  - `actionlint` depois do passo novo no `ci.yml`: 0 achados.
+- **Falta (usuário)**: confirmar a assinatura de e-mail do SNS se `alarm_email` for definido; opcionalmente, conferir os padrões no console com "Test pattern" do CloudWatch Logs.
+- **Tracing (Nível 3)**: não feito; ADR 014 com o caminho.

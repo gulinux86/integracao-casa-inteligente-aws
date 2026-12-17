@@ -32,3 +32,13 @@ output "app_log_group_name" {
   description = "Log group da aplicação."
   value       = module.ecs_service.log_group_name
 }
+
+output "dashboard_name" {
+  description = "Dashboard de SLIs no CloudWatch."
+  value       = module.observability.dashboard_name
+}
+
+output "alarm_topic_arn" {
+  description = "Tópico SNS dos alarmes."
+  value       = module.observability.sns_topic_arn
+}

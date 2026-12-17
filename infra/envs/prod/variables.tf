@@ -158,3 +158,16 @@ variable "upstream_auth_scheme" {
   type        = string
   default     = "Bearer"
 }
+
+# ---------- Observabilidade ----------
+variable "alarm_email" {
+  description = "E-mail para os alarmes (confirmação manual da assinatura). Vazio: sem assinatura."
+  type        = string
+  default     = ""
+}
+
+variable "github_repository" {
+  description = "dono/repositório no GitHub, usado nos links do runbook nas descrições dos alarmes."
+  type        = string
+  default     = "gulinux86/integracao-casa-inteligente-aws"
+}

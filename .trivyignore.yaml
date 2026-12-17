@@ -12,3 +12,7 @@ misconfigurations:
     paths:
       - "infra/modules/ecs-service/main.tf"
     statement: "Saída das tasks limitada à porta 443; o destino é a API do parceiro e APIs da AWS, com IPs dinâmicos."
+  - id: AWS-0095
+    paths:
+      - "infra/modules/observability/main.tf"
+    statement: "O CloudWatch não publica em tópico cifrado com a chave gerenciada aws/sns; mensagens de alarme não têm dado sensível. CMK dedicada custaria por mês."

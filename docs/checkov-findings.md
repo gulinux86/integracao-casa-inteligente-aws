@@ -1,6 +1,6 @@
 # Achados aceitos do checkov e do trivy config
 
-Resultado em 2026-12-17: `checkov -d infra --framework terraform` → **275 aprovados, 0 reprovados, 46 suprimidos** (contagem por instância de módulo: dev e prod contam separado). `trivy config --severity CRITICAL,HIGH` → **0 achados** depois das exceções de `.trivyignore.yaml`.
+Resultado em 2026-12-17: `checkov -d infra --framework terraform` → **297 aprovados, 0 reprovados, 48 suprimidos** (contagem por instância de módulo: dev e prod contam separado). `trivy config --severity CRITICAL,HIGH` → **0 achados** depois das exceções de `.trivyignore.yaml`.
 
 Cada supressão está no próprio recurso (`# checkov:skip=<ID>: <motivo>`). Tabela consolidada:
 
@@ -22,3 +22,4 @@ Cada supressão está no próprio recurso (`# checkov:skip=<ID>: <motivo>`). Tab
 | CKV_AWS_149 | CMK no segredo | `use_customer_managed_kms` (padrão false); a chave gerenciada é aceita pelo case. | — |
 | CKV_AWS_144, CKV_AWS_18, CKV2_AWS_62 | Bucket de state | Replicação, access logs e notificações não se pagam aqui; versionamento + `prevent_destroy` + CloudTrail cobrem recuperação e auditoria. | Ambiente regulado |
 | CKV_AWS_144, CKV_AWS_145, CKV_AWS_18, CKV2_AWS_62, CKV_AWS_21 | Bucket de access logs do ALB | Access logs do ALB só aceitam SSE-S3; logs expiram por lifecycle; replicar ou versionar só aumentaria custo. | — |
+| CKV_AWS_26 / trivy AWS-0095 | Tópico SNS dos alarmes sem criptografia | O CloudWatch não consegue publicar em tópico cifrado com a chave gerenciada `aws/sns` (a política dessa chave não autoriza o serviço). As mensagens só têm nome e estado do alarme. | Mensagens com dado sensível: CMK com política para `cloudwatch.amazonaws.com` |

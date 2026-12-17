@@ -1,0 +1,66 @@
+[
+  {
+    "name": "UpstreamFailures",
+    "description": "Chamadas ao parceiro que falharam depois dos retries (5xx ou timeout)",
+    "pattern": "{ $.event = \"upstream_failure\" }",
+    "value": "1",
+    "unit": "Count",
+    "default_value": 0
+  },
+  {
+    "name": "UpstreamUnauthorized",
+    "description": "Parceiro recusou o token mesmo depois da releitura (token expirado)",
+    "pattern": "{ $.event = \"upstream_unauthorized\" }",
+    "value": "1",
+    "unit": "Count",
+    "default_value": 0
+  },
+  {
+    "name": "CircuitOpen",
+    "description": "Circuit breaker abriu ou rejeitou chamadas ao parceiro",
+    "pattern": "{ $.event = \"circuit_open\" }",
+    "value": "1",
+    "unit": "Count",
+    "default_value": 0
+  },
+  {
+    "name": "SecretAccessFailures",
+    "description": "Falha ao ler o token no Secrets Manager (AccessDenied, KMS, segredo vazio)",
+    "pattern": "{ $.event = \"secret_access_failure\" }",
+    "value": "1",
+    "unit": "Count",
+    "default_value": 0
+  },
+  {
+    "name": "DevicesRequests",
+    "description": "Requisições a /dispositivos (denominador do SLI de disponibilidade)",
+    "pattern": "{ $.event = \"http_request\" && $.path = \"/dispositivos\" }",
+    "value": "1",
+    "unit": "Count",
+    "default_value": 0
+  },
+  {
+    "name": "DevicesErrors",
+    "description": "Respostas 5xx de /dispositivos (numerador do SLI de erro)",
+    "pattern": "{ $.event = \"http_request\" && $.path = \"/dispositivos\" && $.status >= 500 }",
+    "value": "1",
+    "unit": "Count",
+    "default_value": 0
+  },
+  {
+    "name": "DevicesLatency",
+    "description": "Duração de /dispositivos medida na aplicação (ms)",
+    "pattern": "{ $.event = \"http_request\" && $.path = \"/dispositivos\" }",
+    "value": "$.durationMs",
+    "unit": "Milliseconds",
+    "default_value": null
+  },
+  {
+    "name": "UpstreamLatency",
+    "description": "Latência de cada chamada ao parceiro (ms)",
+    "pattern": "{ $.event = \"upstream_call\" }",
+    "value": "$.upstreamLatencyMs",
+    "unit": "Milliseconds",
+    "default_value": null
+  }
+]

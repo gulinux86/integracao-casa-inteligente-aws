@@ -17,3 +17,5 @@ Formato: contexto, decisão, alternativas consideradas, consequências. Status p
 | [011](011-health-check-independente.md) | `/health` não depende do parceiro | aceito |
 | [012](012-deploy-rolling-com-rollback.md) | Deploy rolling com circuit breaker, smoke test e rollback | aceito |
 | [013](013-scanners-por-imagem-fixada.md) | Scanners no CI por imagem fixada por digest | aceito |
+| [014](014-tracing-nao-implementado.md) | Tracing com OpenTelemetry/X-Ray não implementado agora | aceito |
+| [015](015-metricas-por-metric-filters.md) | Métricas da aplicação via metric filters nos logs | aceito |
