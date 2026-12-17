@@ -35,7 +35,8 @@ curl localhost:8080/dispositivos
 
 ## Imagem
 
-- Build multi-stage: `maven:3.9-eclipse-temurin-21` → `gcr.io/distroless/java21-debian13:nonroot` (ambas por digest).
+- Build multi-stage: `maven:3.9-eclipse-temurin-21` → `gcr.io/distroless/cc-debian13:nonroot` (ambas por digest), com uma JRE 21 mínima montada por `jlink` no estágio de build (lista de módulos no Dockerfile; ADR 006).
 - Usuário `65532:65532`, sem shell, raiz somente leitura (só `/tmp` gravável), `-XX:MaxRAMPercentage=75.0`.
-- Tamanho medido em 2026-12-17: **220 MB** (`docker images`). A camada da aplicação tem ~100 KB; as dependências ficam em camada própria e são reaproveitadas entre builds.
+- Tamanho: aparece no log e no resumo do job "Imagem e scan (trivy image)" do CI. A camada da aplicação tem ~100 KB; as dependências ficam em camada própria e são reaproveitadas entre builds.
+- `trivy image`: 0 HIGH e 0 CRITICAL (2026-12-17). O gate do CI falha em HIGH ou CRITICAL.
 - Label `org.opencontainers.image.revision` com o SHA do git (`--build-arg GIT_SHA=...`).

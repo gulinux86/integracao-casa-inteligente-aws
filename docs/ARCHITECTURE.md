@@ -93,7 +93,7 @@ O pipeline segue o mesmo modelo do projeto `eks-terraform`: deploy só manual, p
 
 | Workflow | Gatilho | O que faz |
 |---|---|---|
-| `ci.yml` | pull request, `workflow_dispatch`, chamado pelo `terraform-deploy.yml` | `mvn verify` com cache e resumo do JaCoCo; metric filters contra os logs dos testes; links da documentação; hadolint; gitleaks no diff do PR; `trivy fs` das dependências; build da imagem e `trivy image` (**falha em CRITICAL**); SARIF para o code scanning quando habilitado |
+| `ci.yml` | pull request, `workflow_dispatch`, chamado pelo `terraform-deploy.yml` | `mvn verify` com cache e resumo do JaCoCo; metric filters contra os logs dos testes; links da documentação; hadolint; gitleaks no diff do PR; `trivy fs` das dependências; build da imagem, teste de inicialização do contêiner e `trivy image` (**falha em HIGH ou CRITICAL**); SARIF para o code scanning quando habilitado |
 | `_terraform-validate.yml` | reutilizável | `fmt -check`, `init -backend=false`, `validate` e `tflint` em cada raiz, sem credencial |
 | `_security-scan.yml` | reutilizável | `trivy config` e `checkov` como gate, sem credencial |
 | `terraform-plan.yml` | pull request que altera `infra/**`; `workflow_dispatch` com escolha de ambiente | validação, depois a role **plan** (somente leitura, sem environment); `terraform plan -lock=false` do dev (ou do ambiente escolhido) com a imagem em execução; comentário único no PR, atualizado a cada push; Infracost se `INFRACOST_API_KEY` existir |
@@ -294,7 +294,7 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 | `initProcessEnabled` (reaproveita zumbis, repassa sinais) | task definition | feito |
 | Limites de recursos | CPU e memória da task; `-XX:MaxRAMPercentage=75` e `ExitOnOutOfMemoryError` na JVM; `ulimit nofile` | feito |
 | `no-new-privileges` | `security_opt` no compose | feito localmente; **no Fargate não existe** (`dockerSecurityOptions` só vale para EC2). Mitigação equivalente: usuário não-root, nenhuma capability (sem `CAP_SETUID`), imagem distroless sem binários setuid nem shell |
-| Imagem sem shell, sem gerenciador de pacotes | distroless Debian 13 | feito |
+| Imagem sem shell, sem gerenciador de pacotes | distroless `cc-debian13` com JRE do `jlink`, 0 HIGH/CRITICAL no Trivy | feito |
 | Sem ECS Exec | `enable_execute_command = false` | feito (ligar temporariamente exige mudança revisada) |
 | Logs sem segredos | formatter com mascaramento, WAF com campos redigidos | feito |
 
