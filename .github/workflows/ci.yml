@@ -175,6 +175,32 @@ jobs:
             echo "- Usuário: $(docker image inspect svc:ci --format '{{.Config.User}}')"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # A JRE é montada com jlink: um módulo faltando só aparece rodando. Sobe o contêiner
+      # como em produção (raiz somente leitura, sem capabilities), espera /health e faz uma
+      # chamada a /dispositivos com o parceiro inacessível (503 esperado), o que passa por
+      # HTTP client, resiliência e logs JSON.
+      - name: Teste de inicialização da imagem
+        run: |
+          docker run -d --name svc --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges -p 18080:8080 \
+            -e SPRING_PROFILES_ACTIVE=local -e TOKEN_SOURCE=env -e PARTNER_TOKEN=REDACTED \
+            -e UPSTREAM_URL=http://127.0.0.1:9/indisponivel svc:ci
+          code=""
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:18080/health || true)
+            if [ "$code" = "200" ]; then echo "/health 200 na tentativa ${i}"; break; fi
+            sleep 2
+          done
+          dev_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 http://127.0.0.1:18080/dispositivos || true)
+          docker logs svc > svc.log 2>&1
+          docker rm -f svc > /dev/null
+          if grep -E 'NoClassDefFoundError|ClassNotFoundException|module .* not found' svc.log; then
+            echo "::error::Classe ou módulo ausente na JRE da imagem"; exit 1
+          fi
+          [ "$code" = "200" ] || { tail -50 svc.log; echo "::error::/health respondeu ${code}"; exit 1; }
+          [ "$dev_code" = "503" ] || { tail -50 svc.log; echo "::error::/dispositivos respondeu ${dev_code}, esperado 503"; exit 1; }
+          echo "- Inicialização: /health 200, /dispositivos 503 com o parceiro inacessível" >> "$GITHUB_STEP_SUMMARY"
+
       - name: trivy image (relatório HIGH e CRITICAL em SARIF)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "$TRIVY_IMAGE" image \
@@ -188,7 +214,7 @@ jobs:
           sarif_file: trivy-image.sarif
           category: trivy-image
 
-      - name: Quality gate (falha em CRITICAL)
+      - name: Quality gate (falha em HIGH ou CRITICAL)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
-            --severity CRITICAL --exit-code 1 --format table svc:ci
+            --severity HIGH,CRITICAL --exit-code 1 --format table svc:ci
