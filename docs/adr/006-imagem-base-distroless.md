@@ -11,7 +11,7 @@ A imagem precisa ser enxuta, rodar sem root, sem ferramentas de shell e sem vuln
 
 Build com `maven:3.9-eclipse-temurin-21` e runtime com `gcr.io/distroless/java21-debian13:nonroot`, ambos fixados por digest. Jar extraído em camadas (`-Djarmode=tools extract --layers`).
 
-Resultado medido em 2026-12-17: imagem de **220 MB**; `trivy image` com 0 CRITICAL e 2 HIGH sem correção publicada (`libexpat1`, `libuuid1`, status `affected`).
+Resultado medido em 2026-12-17: imagem de **220 MB**; `trivy image` com 0 CRITICAL e 9 CVEs HIGH em 2 pacotes do sistema (`libexpat1`, `libuuid1`), todas sem correção publicada (status `affected`).
 
 ## Alternativas consideradas
 

@@ -1,7 +1,7 @@
 # github-oidc-roles Specification
 
 ## Purpose
-TBD - created by archiving change m01-base-do-repo-e-estado. Update Purpose after archive.
+Roles IAM federadas pelo OIDC do GitHub (plan somente leitura, deploy restrito) e o permissions boundary das roles criadas pelos ambientes.
 ## Requirements
 ### Requirement: Federação OIDC sem chaves longas
 O acesso do GitHub Actions à AWS DEVE (SHALL) usar o provedor OIDC `token.actions.githubusercontent.com` com audiência `sts.amazonaws.com`. Nenhuma chave de acesso IAM de longa duração é criada.

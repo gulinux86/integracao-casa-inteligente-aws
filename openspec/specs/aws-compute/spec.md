@@ -1,7 +1,7 @@
 # aws-compute Specification
 
 ## Purpose
-TBD - created by archiving change m03-iac-plataforma-aws. Update Purpose after archive.
+ECR, ALB e serviço ECS Fargate com deploy protegido por circuit breaker e autoscaling.
 ## Requirements
 ### Requirement: Registro de imagens
 O ECR DEVE (SHALL) ter tags imutáveis, scan no push, criptografia KMS e lifecycle que mantém as últimas N imagens.

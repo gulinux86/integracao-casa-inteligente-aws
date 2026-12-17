@@ -1,7 +1,7 @@
 # service-container Specification
 
 ## Purpose
-TBD - created by archiving change m02-servico-parceiro. Update Purpose after archive.
+Imagem de contêiner multi-stage, não-root, com raiz somente leitura, e ambiente local com WireMock.
 ## Requirements
 ### Requirement: Imagem multi-stage não-root
 A imagem DEVE (SHALL) ser construída em dois estágios (Maven para build, JRE distroless para execução), rodar com usuário numérico não-root, sem shell, com `-XX:MaxRAMPercentage`, jar em camadas e label `org.opencontainers.image.revision` com o SHA do git.

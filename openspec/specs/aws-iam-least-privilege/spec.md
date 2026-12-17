@@ -1,7 +1,7 @@
 # aws-iam-least-privilege Specification
 
 ## Purpose
-TBD - created by archiving change m03-iac-plataforma-aws. Update Purpose after archive.
+Roles da task (execução e aplicação) com menor privilégio e tags obrigatórias em todos os recursos.
 ## Requirements
 ### Requirement: Execution role mínima
 A execution role DEVE (SHALL) permitir só o pull do repositório ECR do ambiente e a escrita no próprio log group.

@@ -1,7 +1,7 @@
 # deploy-pipeline Specification
 
 ## Purpose
-TBD - created by archiving change m04-pipelines-ci-cd. Update Purpose after archive.
+Entrega contínua do dev com aprovação, apply do plan salvo, smoke test e rollback.
 ## Requirements
 ### Requirement: Entrega com aprovação
 O `deploy.yml` DEVE (SHALL), em push na `main`, rodar o CI, publicar a imagem com tag igual ao SHA (registrando o digest), rodar `terraform plan`, esperar a aprovação do environment `production` e aplicar exatamente o plan salvo com a role de deploy.

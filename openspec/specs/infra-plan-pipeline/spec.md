@@ -1,7 +1,7 @@
 # infra-plan-pipeline Specification
 
 ## Purpose
-TBD - created by archiving change m04-pipelines-ci-cd. Update Purpose after archive.
+Validação de IaC e `terraform plan` do dev publicado no pull request.
 ## Requirements
 ### Requirement: Validação de IaC no PR
 O `infra-plan.yml` DEVE (SHALL) rodar em PRs que alterem `infra/**`: `terraform fmt -check`, `validate` das três raízes, `tflint`, `checkov` e `trivy config`.

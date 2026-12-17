@@ -1,12 +1,99 @@
 # Arquitetura e operação
 
+Serviço Java/Spring Boot que expõe `GET /dispositivos` (repassa a lista de dispositivos da conta na API do parceiro "Casa Inteligente") e `GET /health`, publicado na AWS em ECS Fargate atrás de um ALB, provisionado com Terraform e entregue por GitHub Actions com OIDC.
+
+Documentos relacionados: [runbook](runbook.md) · [SLO](slo.md) · [custo e FinOps](custo-finops.md) · [troca do token](token-rotation.md) · [post-mortem simulado](postmortem-simulado.md) · [ADRs](adr/README.md) · [achados aceitos de scanners](checkov-findings.md) · [questões em aberto](open-questions.md) · [progresso](progress.md)
+
+## Contexto e restrições
+
+- A regra de negócio é mínima: o valor do case está em infraestrutura, segurança, CI/CD, observabilidade e clareza das decisões.
+- O token do parceiro é temporário, expira e **nunca** pode aparecer em código, imagem, repositório, pipeline, logs ou state.
+- O contrato da API do parceiro (cabeçalho, esquema, método, formato) não é conhecido: tudo é configuração e o JSON é repassado sem alteração ([open-questions.md](open-questions.md)).
+- Região padrão `sa-east-1` (ADR 003). Dois ambientes, `dev` (aplicado) e `prod` (validado, não aplicado), com os mesmos módulos (ADR 019).
+
+## Diagrama
+
+![Arquitetura](arquitetura.png)
+
+Fonte Mermaid (também em [`arquitetura.mmd`](arquitetura.mmd); a imagem é gerada com `minlag/mermaid-cli`):
+
+```mermaid
+flowchart LR
+  client([Cliente]) -->|HTTP/HTTPS + X-API-Key| waf
+  subgraph aws [AWS sa-east-1]
+    waf[AWS WAF<br/>só prod] --> alb
+    subgraph vpc [VPC 2 AZs]
+      subgraph pub [Subnets públicas]
+        alb[ALB<br/>health check /health]
+        nat[NAT gateway<br/>1 dev / 1 por AZ prod]
+      end
+      subgraph priv [Subnets privadas]
+        task1[Task Fargate AZ a<br/>Spring Boot, não-root,<br/>raiz somente leitura]
+        task2[Task Fargate AZ b]
+      end
+      s3ep[Endpoint gateway S3]
+    end
+    alb -->|porta 8080, só do SG do ALB| task1
+    alb --> task2
+    task1 -->|443| nat
+    task1 -->|GetSecretValue<br/>task role| sm[(Secrets Manager<br/>token + API key<br/>KMS)]
+    task1 -->|logs JSON| cw[CloudWatch Logs<br/>metric filters, alarmes,<br/>dashboard de SLIs]
+    cw --> sns[SNS e-mail]
+    ecr[(ECR<br/>tags imutáveis, scan)] -.->|pull via execution role| task1
+    ecr -.-> s3ep
+  end
+  nat -->|HTTPS| partner([API do parceiro<br/>Casa Inteligente])
+  gh[GitHub Actions] -->|OIDC: role plan / deploy| aws
+  gh -->|push imagem tag=SHA| ecr
+  state[(S3 state<br/>lock nativo)] --- gh
+```
+
+## Fluxo de uma requisição
+
+1. O cliente chama `GET /dispositivos` no DNS do ALB com `X-API-Key`. No prod, o WAF avalia antes (regras gerenciadas e limite por IP).
+2. O ALB encaminha para uma task saudável numa das duas AZs (porta 8080, liberada só para o security group do ALB).
+3. `RequestIdFilter` gera ou aceita o `X-Request-Id` e extrai o `traceId` de `X-Amzn-Trace-Id`. `ApiKeyFilter` compara a chave em tempo constante; sem chave válida, 401.
+4. `PartnerClient` obtém o token do cache (300 s) ou do Secrets Manager (task role), chama o parceiro com timeout de 2 s para conectar e 5 s para ler, dentro de um circuit breaker e com até 3 tentativas com backoff exponencial e jitter (só em 5xx e timeout).
+5. Se o parceiro responde 401/403, o cache é invalidado, o segredo é relido e a chamada é repetida uma vez.
+6. Sucesso: o corpo do parceiro volta sem alteração. Falha: problem details (503 com `Retry-After` ou 502).
+7. Cada etapa gera uma linha JSON no stdout → `awslogs` → CloudWatch Logs → metric filters → alarmes e dashboard.
+
+`/health` responde pelo processo, sem chamar o parceiro nem ler segredo (ADR 011).
+
+## Rede
+
+| Item | dev | prod |
+|---|---|---|
+| VPC | `10.20.0.0/16` | `10.30.0.0/16` |
+| AZs | 2 | 2 |
+| Subnets públicas (ALB, NAT) | 2 × `/24` | 2 × `/24` |
+| Subnets privadas (tasks) | 2 × `/24` | 2 × `/24` |
+| NAT gateways | 1 (custo) | 2 (um por AZ) |
+| Endpoint de gateway S3 | sim (camadas do ECR sem passar pelo NAT) | sim |
+| Flow logs | só `REJECT`, 14 dias | só `REJECT`, 30 dias |
+
+Security groups: ALB aceita 80 (e 443 com certificado) da internet e só fala com as tasks na 8080; tasks aceitam só o ALB e só saem na 443; o security group padrão da VPC fica sem regras. Tasks sem IP público (ADR 008). HTTPS quando houver `certificate_arn` (ADR 009).
+
+## Modelo de segurança
+
+**Caminho do segredo**: operador → `put-secret-value` lendo de `/dev/stdin` → Secrets Manager (criptografado com `aws/secretsmanager` ou CMK) → `GetSecretValue` pela task role → memória da task (cache de 300 s) → cabeçalho da chamada HTTPS ao parceiro. O Terraform cria o segredo **sem versão**, então o valor nunca está no state nem no plan (ADR 010).
+
+| Identidade | Pode | Não pode |
+|---|---|---|
+| Role `casa-inteligente-github-plan` (OIDC, só `pull_request`) | ler a conta (`ReadOnlyAccess`), gravar só `*.tflock` no bucket de state | ler valores de segredo ou parâmetro (Deny explícito), ler objetos fora do bucket de state, escrever |
+| Role `casa-inteligente-github-deploy` (OIDC, só `main` e environment `production`) | criar/alterar recursos com prefixo `casa-inteligente-<env>-` ou tag `project=casa-inteligente`; push no ECR do projeto | ler ou gravar valor de segredo (Deny); criar role sem o permissions boundary; anexar políticas gerenciadas (ADR 007) |
+| Execution role da task | pull do ECR do ambiente, escrever no próprio log group | qualquer outra coisa |
+| Task role | `GetSecretValue` nos dois segredos do ambiente (e `kms:Decrypt` via Secrets Manager, com CMK) | qualquer outra coisa; limitada também pelo boundary |
+
+Fronteiras de rede: internet → (WAF) → ALB → tasks privadas → NAT → parceiro. Nenhuma porta administrativa, sem ECS Exec, sem bastion.
+
 ## CI/CD
 
 Três workflows em `.github/workflows/`, todos com actions de terceiros fixadas por SHA de commit, `permissions:` mínimas por job e acesso à AWS só por OIDC (nenhuma chave AWS em lugar nenhum).
 
 | Workflow | Gatilho | O que faz |
 |---|---|---|
-| `ci.yml` | pull request, `workflow_dispatch`, chamado pelo `deploy.yml` | `mvn verify` com cache e resumo do JaCoCo; hadolint; gitleaks no diff do PR; `trivy fs` das dependências (SARIF); build da imagem e `trivy image` (SARIF com HIGH e CRITICAL; **falha em CRITICAL**) |
+| `ci.yml` | pull request, `workflow_dispatch`, chamado pelo `deploy.yml` | `mvn verify` com cache e resumo do JaCoCo; metric filters contra os logs dos testes; links da documentação; hadolint; gitleaks no diff do PR; `trivy fs` das dependências (SARIF); build da imagem e `trivy image` (SARIF com HIGH e CRITICAL; **falha em CRITICAL**) |
 | `infra-plan.yml` | pull request que altera `infra/**` | `fmt -check`, `validate` (3 raízes), `tflint`, `checkov`, `trivy config`; assume a role **plan** (somente leitura); `terraform plan -out` do dev; comentário no PR atualizado a cada push; plan como artefato; diferença de custo do Infracost se `INFRACOST_API_KEY` existir (senão pula sem erro) |
 | `deploy.yml` | push na `main`, `workflow_dispatch` | Roda o `ci.yml` inteiro; build e push da imagem (tag = SHA, digest registrado no resumo); `terraform plan` de novo com a role **deploy**; **para aqui se `APPLY_ENABLED` não for `true`**; senão espera a aprovação do environment `production`, aplica o plan salvo, faz smoke test e, se algo falhar, volta o service para a task definition anterior e falha explicitamente |
 
@@ -50,6 +137,151 @@ O token do parceiro **não** é variável nem segredo do GitHub: o pipeline nunc
 | Smoke test verde e digest da imagem | Resumo da execução do `deploy.yml` |
 | Rollback | Fazer um deploy com `/health` quebrado de propósito em um branch de teste e mostrar o resumo "Rollback executado" |
 | Achados no Security → Code scanning | Print da lista de alertas do Trivy |
+
+## Observabilidade
+
+- **Logs**: JSON com `timestamp`, `level`, `message`, `requestId`, `traceId`, `event`, `upstreamStatus`, `upstreamLatencyMs`; credenciais mascaradas. Retenção 14 dias (dev) e 30 (prod).
+- **Métricas**: nativas do ALB e do ECS, Container Insights, e 8 métricas dos metric filters (`infra/modules/observability/metric-filters.json`), com padrões testados no CI contra logs reais (ADR 015).
+- **Alarmes** (SNS por e-mail; cada descrição tem link para o [runbook](runbook.md)): 5xx do ALB, p95 de latência, token expirado, circuit breaker aberto, falha ao ler segredo, tasks abaixo do desejado, hosts não saudáveis e burn rate do SLO em duas janelas.
+- **Dashboard** `casa-inteligente-<env>-slis` e **SLO** de 99,5% em 30 dias ([slo.md](slo.md)).
+- **Tracing**: não implementado; correlação por `requestId`/`traceId` (ADR 014).
+
+## Resiliência
+
+| Falha | Comportamento |
+|---|---|
+| Parceiro lento | Timeout de leitura de 5 s; até 3 tentativas com backoff exponencial e jitter; 503 com `Retry-After` |
+| Parceiro com 5xx contínuo | Circuit breaker abre com 50% de falhas em 20 chamadas; 503 imediato por 30 s; 3 chamadas de teste no meio-aberto |
+| Token expirado | Releitura do segredo e nova tentativa uma vez; alarme específico; troca sem deploy |
+| Perda de uma AZ | Tasks e subnets em 2 AZs; prod com NAT por AZ; ALB multi-AZ |
+| Task morre | ECS repõe; ALB tira do target group pelo health check |
+| Pico de carga | Autoscaling por CPU (60%) e por requisições por target |
+| Deploy ruim | Circuit breaker de deployment com rollback + smoke test com rollback pelo workflow (ADR 012) |
+| Encerramento da task | Graceful shutdown do Spring, `stopTimeout` de 30 s, `deregistration_delay` de 20 s |
+
+## Trade-offs
+
+| Decisão | Ganho | Custo aceito |
+|---|---|---|
+| ECS Fargate em vez de EKS (ADR 002) | Sem cluster para operar, sem taxa de control plane | Menos portabilidade e ecossistema |
+| 1 NAT no dev (ADR 008) | ~US$ 68/mês a menos | Saída depende de uma AZ no dev |
+| HTTP sem domínio (ADR 009) | Funciona sem domínio | Tráfego cliente → ALB sem TLS até haver certificado |
+| Segredo lido em runtime (ADR 010) | Troca sem deploy; valor fora do state | Chamada paga ao Secrets Manager (com cache) |
+| Rolling + smoke test em vez de blue/green (ADRs 012 e 018) | Terraform continua dono do service | Sem troca atômica nem canário |
+| API key na aplicação (ADR 016) | Simples, sem serviço extra | Chave compartilhada; JWT seria melhor |
+| Metric filters em vez de SDK de métricas (ADR 015) | Sem dependência nem chamadas pagas | Formato do log vira contrato |
+| `sa-east-1` (ADR 003) | Latência e residência de dados | ~40% mais caro que `us-east-1` |
+
+## Como subir (comandos do usuário)
+
+Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de administrador **no seu terminal** (perfil ou SSO), repositório no GitHub `gulinux86/integracao-casa-inteligente-aws`.
+
+1. **Bootstrap** (uma vez; state local):
+
+   ```bash
+   cd infra/bootstrap
+   # confira terraform.tfvars: owner, github_owner, create_github_oidc_provider (false se a conta já tem o provedor OIDC do GitHub)
+   terraform init
+   terraform plan -out=tfplan
+   terraform apply tfplan
+   terraform output                      # state_bucket_name, plan_role_arn, deploy_role_arn
+   cd ../..
+   ```
+
+2. **Ambiente dev, primeira vez** (o repositório ECR precisa existir antes da primeira imagem):
+
+   ```bash
+   cd infra/envs/dev
+   terraform init -backend-config="bucket=$(terraform -chdir=../../bootstrap output -raw state_bucket_name)"
+   IMAGE_TAG=$(git rev-parse HEAD)
+   terraform apply -target=module.ecr -var "image_tag=${IMAGE_TAG}"
+   REPO=$(terraform output -raw ecr_repository_url)
+   aws ecr get-login-password --region sa-east-1 | docker login --username AWS --password-stdin "${REPO%%/*}"
+   docker build --platform linux/amd64 --build-arg GIT_SHA="${IMAGE_TAG}" -t "${REPO}:${IMAGE_TAG}" ../../../service
+   docker push "${REPO}:${IMAGE_TAG}"
+   terraform plan -var "image_tag=${IMAGE_TAG}" -out=tfplan
+   terraform apply tfplan
+   ```
+
+3. **Segredos** (o serviço responde 503 `credential-unavailable` até isso): token do parceiro e API key, conforme [token-rotation.md](token-rotation.md).
+
+4. **Smoke test** (a única chamada manual à API real):
+
+   ```bash
+   URL=$(terraform output -raw service_url)
+   curl -s "$URL/health"                                         # {"status":"UP"}
+   curl -s -o /dev/null -w '%{http_code}\n' "$URL/dispositivos"   # 401 (sem chave)
+   curl -s -H "X-API-Key: <chave do cofre>" "$URL/dispositivos"  # JSON do parceiro
+   ```
+
+   Confirme os itens 3 a 6 de [open-questions.md](open-questions.md) com esse resultado.
+
+5. **GitHub**: variáveis e checklist da seção [CI/CD](#cicd). Deixe `APPLY_ENABLED=false` até querer que a `main` aplique sozinha.
+
+6. **Alarmes por e-mail** (opcional): `alarm_email = "voce@exemplo.com"` no `terraform.tfvars` do dev, aplicar e confirmar o e-mail da AWS.
+
+## Como destruir (na ordem)
+
+1. Desligue o pipeline: variável `APPLY_ENABLED=false` no GitHub.
+2. Ambiente dev:
+
+   ```bash
+   cd infra/envs/dev
+   terraform destroy -var "image_tag=$(git rev-parse HEAD)"
+   ```
+
+   No dev, o ECR é apagado com as imagens (`ecr_force_delete = true`), os segredos são apagados na hora (`secret_recovery_window_days = 0`) e o ALB não tem proteção contra exclusão. No **prod** (se algum dia aplicado), desligue antes `alb_deletion_protection`, e os segredos ficam 30 dias em exclusão agendada: para reutilizar o nome antes disso, `aws secretsmanager delete-secret --secret-id <arn> --force-delete-without-recovery`.
+
+3. Bucket de state (o bootstrap tem `prevent_destroy` e versionamento de propósito):
+
+   ```bash
+   BUCKET=$(terraform -chdir=infra/bootstrap output -raw state_bucket_name)
+   aws s3api list-object-versions --bucket "$BUCKET" --output json \
+     --query '{Objects: Versions[].{Key: Key, VersionId: VersionId}}' > /tmp/versions.json
+   aws s3api delete-objects --bucket "$BUCKET" --delete file:///tmp/versions.json
+   aws s3api list-object-versions --bucket "$BUCKET" --output json \
+     --query '{Objects: DeleteMarkers[].{Key: Key, VersionId: VersionId}}' > /tmp/markers.json
+   aws s3api delete-objects --bucket "$BUCKET" --delete file:///tmp/markers.json
+   ```
+
+   (Se algum dos arquivos tiver `"Objects": null`, não há nada daquele tipo; pule o `delete-objects` correspondente.)
+
+4. Bootstrap: apague o bloco `lifecycle { prevent_destroy = true }` de `aws_s3_bucket.state` em `infra/bootstrap/main.tf` (decisão consciente) e rode:
+
+   ```bash
+   terraform -chdir=infra/bootstrap destroy
+   ```
+
+   Se `create_github_oidc_provider = false`, o provedor OIDC pré-existente não é tocado. Com CMK (`use_customer_managed_kms = true`), a chave fica 30 dias em exclusão agendada.
+
+5. Conferência final (nada com a tag do projeto deve sobrar):
+
+   ```bash
+   aws resourcegroupstaggingapi get-resources --region sa-east-1 --tag-filters Key=project,Values=casa-inteligente \
+     --query 'ResourceTagMappingList[].ResourceARN'
+   ```
+
+## O que foi construído e o que não foi
+
+| Item | Estado | Onde |
+|---|---|---|
+| RT01 contêiner multi-stage, não-root, ECR | construído | `service/Dockerfile`, módulo `ecr` |
+| RT02 VPC, ECS Fargate, ALB em Terraform | construído | `infra/modules`, `infra/envs` |
+| RT03 CI/CD com testes, scan, plan no PR, deploy | construído | `.github/workflows` |
+| RT04 Secrets Manager + KMS, leitura em runtime, IAM mínimo | construído | módulo `secrets`, `SecretsManagerTokenProvider` |
+| RT05 logs estruturados, métricas, alarmes | construído | módulo `observability` |
+| RT06 2 AZs, health checks, autoscaling | construído | módulos `network`, `alb`, `ecs-service` |
+| RT09 dashboard, SLIs, SLO, burn rate | construído | módulo `observability`, [slo.md](slo.md) |
+| RT10 timeouts, retry com backoff, circuit breaker | construído | `PartnerClient`, `application.yml` |
+| RT11 custo e FinOps | construído | [custo-finops.md](custo-finops.md) |
+| RT12 runbook e post-mortem simulado | construído | [runbook.md](runbook.md), [postmortem-simulado.md](postmortem-simulado.md) |
+| Segurança de deploy (rolling + circuit breaker + smoke test + rollback) | construído | `deploy.yml`, ADR 012 |
+| RT08 WAF com rate limit e API key | construído | módulo `waf`, `ApiKeyFilter` (ADRs 016, 017) |
+| RT07 blue/green com CodeDeploy | **não construído**: complexidade sem ganho para 1–2 tasks; caminho de migração | ADR 018 |
+| Tracing OpenTelemetry/X-Ray | **não construído**: custo do sidecar e um único salto; correlação por logs | ADR 014 |
+| HTTPS | **condicional**: pronto, depende de domínio e certificado | ADR 009 |
+| Fargate ARM64 | **preparado, não ativado**: falta build multi-arquitetura no CI | [custo-finops.md](custo-finops.md) |
+| Escala agendada a zero no dev | **não construído**: destruir o dev economiza mais | [custo-finops.md](custo-finops.md) |
 
 ## Endurecimento da task e da imagem
 

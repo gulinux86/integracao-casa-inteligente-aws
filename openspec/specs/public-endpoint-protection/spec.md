@@ -1,7 +1,7 @@
 # public-endpoint-protection Specification
 
 ## Purpose
-TBD - created by archiving change m06-hardening-e-extras. Update Purpose after archive.
+Proteção de borda do endpoint público com AWS WAF (regras gerenciadas e limite por IP).
 ## Requirements
 ### Requirement: WAF no ALB
 Com `enable_waf = true`, o ambiente DEVE (SHALL) associar ao ALB uma Web ACL regional com `AWSManagedRulesCommonRuleSet`, `AWSManagedRulesKnownBadInputsRuleSet` e uma regra baseada em taxa por IP que responde 429 com `Retry-After`.

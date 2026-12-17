@@ -14,7 +14,7 @@ MVN         ?= $(if $(shell command -v mvn),mvn,docker run --rm -v $(PWD_ABS)/se
 PANDOC      ?= $(DOCKER_RUN) pandoc/extra:latest
 IMAGE       ?= casa-inteligente-service:local
 
-.PHONY: help fmt fmt-check validate lint test build image scan scan-iac scan-image scan-secrets local-up local-down docs-pdf check
+.PHONY: help fmt fmt-check validate lint test build image scan scan-iac scan-image scan-secrets local-up local-down docs-pdf docs-check check
 
 help: ## Lista os alvos
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -60,9 +60,13 @@ local-up: ## Sobe serviço + WireMock (docker compose)
 local-down: ## Derruba o ambiente local
 	docker compose down -v
 
+docs-check: ## Links e âncoras dos .md, âncoras do runbook nos alarmes, marcadores de pendência
+	python3 scripts/check_docs.py
+
+# Requer só Docker: a imagem pandoc/extra traz pandoc e XeLaTeX (fonte Latin Modern).
 docs-pdf: ## Gera dist/arquitetura-e-operacao.pdf com pandoc (Docker)
 	mkdir -p dist
-	$(PANDOC) --resource-path=docs -o dist/arquitetura-e-operacao.pdf --toc -V geometry:margin=2cm -V lang=pt-BR --pdf-engine=xelatex -V mainfont="DejaVu Sans" -V monofont="DejaVu Sans Mono" \
+	$(PANDOC) --resource-path=docs -o dist/arquitetura-e-operacao.pdf --toc -V geometry:margin=2cm -V lang=pt-BR --pdf-engine=xelatex \
 	  docs/ARCHITECTURE.md docs/runbook.md docs/slo.md docs/custo-finops.md docs/token-rotation.md docs/postmortem-simulado.md
 
-check: fmt-check validate lint test scan-iac ## Tudo que o CI roda, local
+check: fmt-check validate lint test scan-iac docs-check ## Tudo que o CI roda, local

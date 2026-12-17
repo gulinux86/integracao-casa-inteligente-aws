@@ -12,7 +12,7 @@
 - **Verificado**:
   - `mvn -B verify` (no contêiner `maven:3.9-eclipse-temurin-21`): 26 testes, 0 falhas; JaCoCo 90,9% de linhas (mínimo 70%).
   - `docker build -t svc:test service`: 220 MB, usuário `65532:65532`.
-  - `trivy image --severity CRITICAL,HIGH svc:test`: 0 CRITICAL, 2 HIGH sem correção (`libexpat1`, `libuuid1`).
+  - `trivy image --severity CRITICAL,HIGH svc:test`: 0 CRITICAL; HIGH só em 2 pacotes do sistema sem correção publicada (`libexpat1`, `libuuid1`; 9 CVEs, recontadas na Mudança 07).
   - `hadolint`: sem achados.
   - `docker compose up -d` (com `SERVICE_PORT=18080`, porque a 8080 estava ocupada na máquina): `/health` → 200 `{"status":"UP"}`; `/dispositivos` → 200 com o corpo do stub; cenário 500 → 503 `application/problem+json` com `Retry-After: 30`; contêiner com `ReadonlyRootfs=true`, `CapDrop=[ALL]`; token falso ausente dos logs.
 - **Falta (usuário)**: smoke test único contra a API real depois do deploy, para confirmar os itens 3 a 6 de `docs/open-questions.md`.
@@ -60,3 +60,17 @@
   - Imagem reconstruída: `trivy image --severity CRITICAL --exit-code 1`: 0 CRITICAL.
 - **Não feito (Nível 3)**: RT07 blue/green (ADR 018); tracing (ADR 014, Mudança 05).
 - **Falta (usuário)**: cadastrar a API key (`docs/token-rotation.md`, seção "API key dos clientes").
+
+## Mudança 07: documentação, runbook, custo e PDF (`m07-docs-runbook-custo-pdf`)
+
+- **Feito**: `docs/ARCHITECTURE.md` completo (diagrama Mermaid + `docs/arquitetura.png`, fluxo, rede, segurança, CI/CD, observabilidade, resiliência, trade-offs, como subir, como destruir, construído x não construído, endurecimento, modelo de ameaças); `runbook.md` (6 cenários); `postmortem-simulado.md`; `custo-finops.md` (dev ~US$ 150/mês, prod ~US$ 273/mês em `sa-east-1`; ~39–41% menos em `us-east-1`; estimativas com fonte e data); `ai-usage-log.md`; `interview-notes.md`; README; ADRs 019 e 020 (20 ADRs no total); propósito nas 21 specs consolidadas; `scripts/check_docs.py`, `make docs-check` e job de documentação no CI; `make docs-pdf`.
+- **Verificado**:
+  - `make docs-check`: 103 arquivos `.md`, todos os links e âncoras resolvem (inclusive as âncoras do runbook citadas pelos alarmes) e nenhum marcador de pendência.
+  - Mermaid renderiza (`minlag/mermaid-cli` → `docs/arquitetura.png`).
+  - `make docs-pdf`: `dist/arquitetura-e-operacao.pdf` (~23 páginas, com o diagrama; sem caracteres faltando na fonte).
+  - `openspec validate --specs`: 21 specs válidas. `actionlint`: 0 achados.
+- **Correção**: a contagem de HIGH da imagem foi refeita (9 CVEs em 2 pacotes do sistema, todas sem correção publicada; 0 CRITICAL).
+
+## Estado final
+
+Todas as 7 mudanças implementadas, verificadas sem credenciais AWS, arquivadas e commitadas localmente (sem push). O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.

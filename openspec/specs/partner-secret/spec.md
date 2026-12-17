@@ -1,7 +1,7 @@
 # partner-secret Specification
 
 ## Purpose
-TBD - created by archiving change m03-iac-plataforma-aws. Update Purpose after archive.
+Segredo do token criado sem valor pelo Terraform e procedimento documentado de troca.
 ## Requirements
 ### Requirement: Segredo sem valor no Terraform
 O módulo `secrets` DEVE (SHALL) criar `aws_secretsmanager_secret` sem nenhum `aws_secretsmanager_secret_version`, expor só ARNs, ter CMK opcional por `use_customer_managed_kms` e janela de recuperação por variável.

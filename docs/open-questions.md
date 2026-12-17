@@ -12,3 +12,7 @@ Itens que não puderam ser confirmados nesta sessão, com o padrão seguro adota
 | 6 | Formato da resposta do parceiro. | Não modelado: o JSON é devolvido sem alteração | Smoke test manual único com o token real |
 | 7 | Formato do valor do segredo. | Texto puro com o token (sem JSON) | Ver `docs/token-rotation.md` |
 | 8 | A porta 8080 do host pode estar ocupada na máquina de desenvolvimento. | `SERVICE_PORT` e `WIREMOCK_PORT` no compose (padrões 8080 e 8081) | `SERVICE_PORT=18080 make local-up` |
+| 9 | SLA de disponibilidade do parceiro. | SLO proposto de 99,5% (`docs/slo.md`), a revisar | Contrato ou suporte do parceiro |
+| 10 | Domínio e certificado ACM para HTTPS. | Só HTTP no ALB (ADR 009) | Definir `certificate_arn` quando houver domínio |
+| 11 | Validade do token temporário do parceiro (quanto tempo dura). | Troca manual quando o alarme de token expirado dispara | Portal do parceiro; com a validade conhecida, agendar lembrete (ação do post-mortem simulado) |
+| 12 | Imagem para ARM64 (Graviton). | `cpu_architecture = "X86_64"` | Adicionar `platforms: linux/amd64,linux/arm64` no build do `deploy.yml` antes de trocar para `ARM64` |

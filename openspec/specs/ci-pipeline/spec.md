@@ -1,7 +1,7 @@
 # ci-pipeline Specification
 
 ## Purpose
-TBD - created by archiving change m04-pipelines-ci-cd. Update Purpose after archive.
+Quality gates do serviço e da imagem em pull requests e antes de cada deploy.
 ## Requirements
 ### Requirement: Quality gates do serviço
 O `ci.yml` DEVE (SHALL) rodar em pull requests `mvn verify` com cache, publicar o resumo do JaCoCo, fazer lint do Dockerfile, rodar gitleaks no diff do PR e `trivy fs` nas dependências, e falhar se qualquer um falhar.

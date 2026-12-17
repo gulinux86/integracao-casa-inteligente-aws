@@ -1,7 +1,7 @@
 # partner-devices-api Specification
 
 ## Purpose
-TBD - created by archiving change m02-servico-parceiro. Update Purpose after archive.
+Endpoints `/dispositivos` e `/health`, mapeamento de falhas do parceiro e proteções de resiliência (timeouts, retry, circuit breaker).
 ## Requirements
 ### Requirement: Listagem de dispositivos sem alteração
 `GET /dispositivos` DEVE (SHALL) chamar o endpoint configurado do parceiro com o método (`UPSTREAM_METHOD`, padrão `GET`) e o cabeçalho de autenticação (`UPSTREAM_AUTH_HEADER`, padrão `Authorization`; `UPSTREAM_AUTH_SCHEME`, padrão `Bearer`) configurados, e devolver o corpo e o content type do parceiro sem alteração.

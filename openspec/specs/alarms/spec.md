@@ -1,7 +1,7 @@
 # alarms Specification
 
 ## Purpose
-TBD - created by archiving change m05-observabilidade-e-slo. Update Purpose after archive.
+Alarmes operacionais e de SLO com notificação por SNS e link para o runbook.
 ## Requirements
 ### Requirement: Alarmes operacionais
 O módulo DEVE (SHALL) criar, com ações no tópico SNS, os alarmes: taxa de 5xx do ALB por metric math, p95 do `TargetResponseTime`, `UpstreamUnauthorized > 0` (token expirado), `CircuitOpen > 0`, `SecretAccessFailures > 0`, tasks rodando abaixo das desejadas e hosts não saudáveis. Cada alarme tem descrição com link para a seção do runbook, período e avaliação definidos e `treat_missing_data` escolhido de propósito.

@@ -1,7 +1,7 @@
 # sli-dashboard-slo Specification
 
 ## Purpose
-TBD - created by archiving change m05-observabilidade-e-slo. Update Purpose after archive.
+Dashboard de SLIs de `/dispositivos`, SLO proposto, política de error budget e alertas de burn rate.
 ## Requirements
 ### Requirement: Dashboard de SLIs
 O módulo DEVE (SHALL) criar um dashboard com disponibilidade de `/dispositivos` (não-5xx sobre total), latência p50/p95/p99, taxa de falha do parceiro, falhas de autenticação do token, quantidade de tasks, CPU, memória e estado dos alarmes.

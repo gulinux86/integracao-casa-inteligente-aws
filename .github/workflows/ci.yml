@@ -61,6 +61,18 @@ jobs:
             service/target/site/jacoco/
           retention-days: 7
 
+  docs:
+    name: Documentação (links, âncoras, pendências)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check_docs.py
+
   dockerfile-lint:
     name: Lint do Dockerfile (hadolint)
     runs-on: ubuntu-24.04

@@ -1,7 +1,7 @@
 # repo-governance Specification
 
 ## Purpose
-TBD - created by archiving change m04-pipelines-ci-cd. Update Purpose after archive.
+Governança do repositório: actions fixadas por SHA, permissões mínimas, CODEOWNERS, template de PR e Dependabot.
 ## Requirements
 ### Requirement: Actions fixadas e permissões mínimas
 Toda action de terceiro DEVE (SHALL) ser referenciada por SHA de commit, e cada workflow e job DEVE declarar `permissions:` mínimas.

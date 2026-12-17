@@ -1,0 +1,28 @@
+flowchart LR
+  client([Cliente]) -->|HTTP/HTTPS + X-API-Key| waf
+  subgraph aws [AWS sa-east-1]
+    waf[AWS WAF<br/>só prod] --> alb
+    subgraph vpc [VPC 2 AZs]
+      subgraph pub [Subnets públicas]
+        alb[ALB<br/>health check /health]
+        nat[NAT gateway<br/>1 dev / 1 por AZ prod]
+      end
+      subgraph priv [Subnets privadas]
+        task1[Task Fargate AZ a<br/>Spring Boot, não-root,<br/>raiz somente leitura]
+        task2[Task Fargate AZ b]
+      end
+      s3ep[Endpoint gateway S3]
+    end
+    alb -->|porta 8080, só do SG do ALB| task1
+    alb --> task2
+    task1 -->|443| nat
+    task1 -->|GetSecretValue<br/>task role| sm[(Secrets Manager<br/>token + API key<br/>KMS)]
+    task1 -->|logs JSON| cw[CloudWatch Logs<br/>metric filters, alarmes,<br/>dashboard de SLIs]
+    cw --> sns[SNS e-mail]
+    ecr[(ECR<br/>tags imutáveis, scan)] -.->|pull via execution role| task1
+    ecr -.-> s3ep
+  end
+  nat -->|HTTPS| partner([API do parceiro<br/>Casa Inteligente])
+  gh[GitHub Actions] -->|OIDC: role plan / deploy| aws
+  gh -->|push imagem tag=SHA| ecr
+  state[(S3 state<br/>lock nativo)] --- gh

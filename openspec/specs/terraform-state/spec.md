@@ -1,7 +1,7 @@
 # terraform-state Specification
 
 ## Purpose
-TBD - created by archiving change m01-base-do-repo-e-estado. Update Purpose after archive.
+State remoto do Terraform em S3 com lock nativo, criptografia e proteção contra exclusão, criado pela camada bootstrap.
 ## Requirements
 ### Requirement: Bucket de state endurecido
 A camada `infra/bootstrap` DEVE (SHALL) criar um bucket S3 de state com versionamento, criptografia SSE-KMS, bloqueio total de acesso público, política que nega requisições sem TLS e lifecycle que expira versões não correntes.

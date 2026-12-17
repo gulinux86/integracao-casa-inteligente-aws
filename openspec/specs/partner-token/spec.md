@@ -1,7 +1,7 @@
 # partner-token Specification
 
 ## Purpose
-TBD - created by archiving change m02-servico-parceiro. Update Purpose after archive.
+Leitura do token do parceiro em tempo de execução no Secrets Manager, com cache curto e renovação após 401.
 ## Requirements
 ### Requirement: Token lido em tempo de execução
 O serviço DEVE (SHALL) ler o token do AWS Secrets Manager pelo AWS SDK, com a cadeia padrão de credenciais (task role do ECS), usando o nome em `TOKEN_SECRET_ID`, e guardar o valor em cache por `TOKEN_CACHE_TTL` (padrão 300 s).

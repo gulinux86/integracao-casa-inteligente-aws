@@ -1,7 +1,7 @@
 # aws-network Specification
 
 ## Purpose
-TBD - created by archiving change m03-iac-plataforma-aws. Update Purpose after archive.
+Rede da plataforma: VPC em duas AZs, subnets públicas e privadas, NAT por variável, endpoint S3, flow logs e isolamento das tasks.
 ## Requirements
 ### Requirement: VPC em duas AZs
 A rede DEVE (SHALL) ter uma VPC com subnets públicas e privadas em pelo menos 2 AZs, internet gateway, NAT gateways em quantidade definida por `nat_gateway_count` (1 no dev, um por AZ no prod), endpoint de gateway do S3 nas route tables privadas e security group padrão sem regras.

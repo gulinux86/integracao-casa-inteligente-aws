@@ -1,7 +1,7 @@
 # client-api-key Specification
 
 ## Purpose
-TBD - created by archiving change m06-hardening-e-extras. Update Purpose after archive.
+Autenticação dos clientes de `/dispositivos` por API key guardada no Secrets Manager.
 ## Requirements
 ### Requirement: API key em /dispositivos
 Com `api-key.required = true`, o serviço DEVE (SHALL) exigir `X-API-Key` em `/dispositivos`, comparar com o valor do segredo em tempo constante e responder 401 com corpo de problema sem detalhes quando a chave faltar ou estiver errada, sem chamar o parceiro. `/health` NÃO exige a chave.

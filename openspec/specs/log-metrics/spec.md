@@ -1,7 +1,7 @@
 # log-metrics Specification
 
 ## Purpose
-TBD - created by archiving change m05-observabilidade-e-slo. Update Purpose after archive.
+Métricas do CloudWatch derivadas dos logs JSON, com os padrões testados contra logs reais no CI.
 ## Requirements
 ### Requirement: Métricas a partir dos logs
 O módulo DEVE (SHALL) criar metric filters JSON no log group da aplicação para `upstream_failure`, `upstream_unauthorized`, `circuit_open`, `secret_access_failure`, requisições e erros 5xx de `/dispositivos` e latências, no namespace `CasaInteligente/<env>`, a partir de `metric-filters.json`.

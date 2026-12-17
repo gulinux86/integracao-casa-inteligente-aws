@@ -1,7 +1,7 @@
 # service-logging Specification
 
 ## Purpose
-TBD - created by archiving change m02-servico-parceiro. Update Purpose after archive.
+Logs JSON estruturados do serviço, com campos usados pelas métricas e mascaramento de credenciais.
 ## Requirements
 ### Requirement: Logs JSON estruturados
 O serviço DEVE (SHALL) escrever uma linha JSON por evento no stdout com `timestamp`, `level`, `message`, `requestId`, `traceId` quando existir, e os campos do evento (`event`, `upstreamStatus`, `upstreamLatencyMs`). Os eventos `upstream_failure`, `upstream_unauthorized` e `circuit_open` são usados pelos metric filters.

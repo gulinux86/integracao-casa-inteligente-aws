@@ -1,7 +1,7 @@
 # repo-tooling Specification
 
 ## Purpose
-TBD - created by archiving change m01-base-do-repo-e-estado. Update Purpose after archive.
+Estrutura do repositório, Makefile, arquivos ignorados e hooks de pre-commit que mantêm a qualidade local igual à do CI.
 ## Requirements
 ### Requirement: Estrutura e ferramentas do repositório
 O repositório DEVE (SHALL) ter a estrutura alvo (`service/`, `infra/{bootstrap,modules,envs}`, `.github/workflows`, `docs/`, `mock/wiremock/`), um `Makefile` com os alvos `fmt`, `validate`, `lint`, `test`, `scan`, `docs-pdf` e `local-up`, e um `.editorconfig`.

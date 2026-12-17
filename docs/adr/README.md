@@ -22,3 +22,5 @@ Formato: contexto, decisão, alternativas consideradas, consequências. Status p
 | [016](016-api-key-na-aplicacao.md) | API key validada na aplicação | aceito |
 | [017](017-waf-por-ambiente.md) | AWS WAF por variável (prod sim, dev não) | aceito |
 | [018](018-blue-green-nao-implementado.md) | Blue/green com CodeDeploy não implementado | aceito |
+| [019](019-ambientes-dev-e-prod.md) | Ambientes dev e prod como raízes separadas | aceito |
+| [020](020-idioma.md) | Documentação em português, código em inglês | aceito |
