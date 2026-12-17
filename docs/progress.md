@@ -94,6 +94,13 @@
 - **Aplicado na AWS**: trust das roles atualizado; bucket de state recriado em `us-east-1` (o de `sa-east-1`, vazio, foi apagado); secret `TF_STATE_BUCKET` atualizado.
 - **Verificado**: o primeiro `terraform-deploy` falhou com `Not authorized to perform sts:AssumeRoleWithWebIdentity` (formato imutável do `sub`), sem criar nada; a reexecução foi cancelada antes de começar quando a região mudou. `terraform plan` real do dev em `us-east-1`: 72 recursos em `us-east-1a` e `us-east-1b`. Nenhum recurso do projeto em `sa-east-1` (Resource Groups Tagging API).
 
+## Correções do primeiro deploy do dev (2026-12-17)
+
+O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
+
+- **Permissões da role de deploy** (bootstrap aplicado, conferido no simulador do IAM e no CloudTrail): criação de sub-rede, SG, route table, flow log e NAT também é autorizada no recurso "pai" (VPC, sub-rede, EIP), onde vale a tag que ele já tem; regras de SG são recursos `security-group-rule` com tag própria; o SG default precisa receber a tag do projeto; `PutCompositeAlarm` é autorizado contra `alarm:*`, com escopo pela tag da requisição.
+- **`/tmp` no Fargate**: o volume da task nascia `root 0755` e o Tomcat (usuário 65532) não criava `/tmp/tomcat`. O Dockerfile declara `VOLUME ["/tmp"]`, que faz o Fargate herdar o `1777` da imagem. O teste de inicialização do CI passou a montar `/tmp` como volume, igual ao Fargate, em vez de `tmpfs`.
+
 ## Estado final
 
 As 10 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.

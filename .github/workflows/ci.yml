@@ -184,7 +184,8 @@ jobs:
       # HTTP client, resiliência e logs JSON.
       - name: Teste de inicialização da imagem
         run: |
-          docker run -d --name svc --read-only --tmpfs /tmp --cap-drop ALL \
+          # /tmp como volume (não tmpfs), igual ao Fargate: herda as permissões da imagem.
+          docker run -d --name svc --read-only --mount type=volume,destination=/tmp --cap-drop ALL \
             --security-opt no-new-privileges -p 18080:8080 \
             -e SPRING_PROFILES_ACTIVE=local -e TOKEN_SOURCE=env -e PARTNER_TOKEN=REDACTED \
             -e UPSTREAM_URL=http://127.0.0.1:9/indisponivel svc:ci

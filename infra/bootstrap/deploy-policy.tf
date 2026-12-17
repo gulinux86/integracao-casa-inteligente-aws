@@ -8,6 +8,7 @@
 
 locals {
   arn_prefix = {
+    ec2   = "arn:${local.partition}:ec2:${var.region}:${local.account_id}"
     ecs   = "arn:${local.partition}:ecs:${var.region}:${local.account_id}"
     elb   = "arn:${local.partition}:elasticloadbalancing:${var.region}:${local.account_id}"
     logs  = "arn:${local.partition}:logs:${var.region}:${local.account_id}"
@@ -122,7 +123,50 @@ data "aws_iam_policy_document" "deploy_compute" {
       values = [
         "CreateVpc", "CreateSubnet", "CreateRouteTable", "CreateInternetGateway", "CreateNatGateway",
         "AllocateAddress", "CreateSecurityGroup", "CreateVpcEndpoint", "CreateFlowLogs", "CreateNetworkAcl",
+        "AuthorizeSecurityGroupIngress", "AuthorizeSecurityGroupEgress",
       ]
+    }
+  }
+  # Ao criar sub-rede, security group, route table, flow log, endpoint ou NAT, a AWS confere
+  # a permissão também nos recursos "pai" (VPC, sub-rede, EIP, route table, SG). Neles a
+  # condição aws:RequestTag não se aplica; o escopo vem da tag que o pai já tem.
+  statement {
+    sid = "Ec2CreateInTaggedParents"
+    actions = [
+      "ec2:CreateSubnet", "ec2:CreateRouteTable", "ec2:CreateSecurityGroup", "ec2:CreateVpcEndpoint",
+      "ec2:CreateFlowLogs", "ec2:CreateNetworkAcl", "ec2:CreateNatGateway",
+    ]
+    resources = [for t in ["vpc", "subnet", "elastic-ip", "route-table", "security-group"] : "${local.arn_prefix.ec2}:${t}/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/project"
+      values   = [var.project]
+    }
+  }
+  # Cada regra de security group é um recurso próprio (security-group-rule), criado com a
+  # tag do projeto; o security group em si é conferido pela tag que já tem (Ec2ModifyTagged).
+  statement {
+    sid       = "Ec2CreateTaggedSgRules"
+    actions   = ["ec2:AuthorizeSecurityGroupIngress", "ec2:AuthorizeSecurityGroupEgress"]
+    resources = ["${local.arn_prefix.ec2}:security-group-rule/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/project"
+      values   = [var.project]
+    }
+  }
+  # O security group default nasce com a VPC, criado pela AWS sem a tag do projeto; o
+  # Terraform o adota e o marca. Só é permitido adicionar a tag project do próprio projeto.
+  # Risco aceito: a role conseguiria marcar outro SG da conta; ela só é assumível pelos
+  # environments dev e prod a partir da main.
+  statement {
+    sid       = "Ec2TagDefaultSecurityGroup"
+    actions   = ["ec2:CreateTags"]
+    resources = ["${local.arn_prefix.ec2}:security-group/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/project"
+      values   = [var.project]
     }
   }
   statement {
@@ -203,6 +247,18 @@ data "aws_iam_policy_document" "deploy_support" {
     sid       = "CloudWatchAlarms"
     actions   = ["cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:TagResource", "cloudwatch:UntagResource"]
     resources = [for p in local.env_prefixes : "${local.arn_prefix.cw}:alarm:${p}-*"]
+  }
+  statement {
+    sid = "CloudWatchCompositeAlarms"
+    # A AWS autoriza PutCompositeAlarm contra alarm:* (confirmado no CloudTrail), não contra o
+    # ARN do alarme; o escopo vem da tag do projeto na requisição.
+    actions   = ["cloudwatch:PutCompositeAlarm"]
+    resources = ["${local.arn_prefix.cw}:alarm:*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/project"
+      values   = [var.project]
+    }
   }
   statement {
     sid       = "CloudWatchDashboards"
