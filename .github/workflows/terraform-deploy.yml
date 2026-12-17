@@ -20,6 +20,7 @@ on:
 permissions:
   contents: read
   id-token: write # OIDC
+  actions: read # exigido pelos workflows reutilizáveis que declaram o upload de SARIF
   # Concedido porque os gates chamam workflows reutilizáveis que o declaram. Um workflow
   # chamado não pode ter uma permissão que o chamador não tem: sem esta linha a execução
   # inteira é rejeitada na validação, com startup_failure e sem log. Os gates recebem
