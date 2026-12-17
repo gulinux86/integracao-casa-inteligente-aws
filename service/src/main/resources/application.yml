@@ -1,0 +1,96 @@
+spring:
+  application:
+    name: integration-service
+  main:
+    banner-mode: "off"
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  tomcat:
+    basedir: /tmp/tomcat
+
+logging:
+  structured:
+    format:
+      console: io.casainteligente.integration.logging.MaskingJsonFormatter
+  level:
+    root: INFO
+    # Nunca em DEBUG: clientes HTTP em DEBUG registram cabeçalhos.
+    org.springframework.web.client: INFO
+    software.amazon.awssdk: WARN
+
+# /health é só liveness/readiness do próprio processo; não chama o parceiro.
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      # Grupos liveness/readiness são para Kubernetes; o ALB usa só /health.
+      probes:
+        enabled: false
+  health:
+    defaults:
+      enabled: false
+    ping:
+      enabled: true
+
+partner:
+  url: ${UPSTREAM_URL:https://api-casainteligente.intelbras.com.br/produtos/listar-dispositivos/v1}
+  method: ${UPSTREAM_METHOD:GET}
+  auth-header: ${UPSTREAM_AUTH_HEADER:Authorization}
+  auth-scheme: ${UPSTREAM_AUTH_SCHEME:Bearer}
+  connect-timeout: ${UPSTREAM_CONNECT_TIMEOUT:2s}
+  read-timeout: ${UPSTREAM_READ_TIMEOUT:5s}
+  retry-after: ${UPSTREAM_RETRY_AFTER:30s}
+
+token:
+  source: ${TOKEN_SOURCE:aws}
+  secret-id: ${TOKEN_SECRET_ID:}
+  cache-ttl: ${TOKEN_CACHE_TTL:300s}
+
+resilience4j:
+  retry:
+    instances:
+      partner:
+        max-attempts: ${RETRY_MAX_ATTEMPTS:3}
+        wait-duration: ${RETRY_WAIT:200ms}
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+        retry-exceptions:
+          - io.casainteligente.integration.partner.UpstreamException$ServerError
+          - io.casainteligente.integration.partner.UpstreamException$Timeout
+        ignore-exceptions:
+          - io.casainteligente.integration.partner.UpstreamException$Unauthorized
+          - io.casainteligente.integration.partner.UpstreamException$ClientError
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  circuitbreaker:
+    instances:
+      partner:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: ${CB_WINDOW_SIZE:20}
+        minimum-number-of-calls: ${CB_MIN_CALLS:10}
+        failure-rate-threshold: ${CB_FAILURE_RATE:50}
+        slow-call-duration-threshold: ${CB_SLOW_CALL:4s}
+        slow-call-rate-threshold: ${CB_SLOW_CALL_RATE:80}
+        wait-duration-in-open-state: ${CB_OPEN_WAIT:30s}
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - io.casainteligente.integration.partner.UpstreamException$ServerError
+          - io.casainteligente.integration.partner.UpstreamException$Timeout
+        ignore-exceptions:
+          - io.casainteligente.integration.partner.UpstreamException$Unauthorized
+          - io.casainteligente.integration.partner.UpstreamException$ClientError

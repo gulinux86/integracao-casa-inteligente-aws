@@ -1,0 +1,36 @@
+# Desenvolvimento local: serviço + WireMock. Nenhuma credencial real é usada.
+services:
+  wiremock:
+    image: wiremock/wiremock:3.13.2
+    command: ["--port", "8080", "--disable-banner"]
+    volumes:
+      - ./mock/wiremock:/home/wiremock:ro
+    ports:
+      - "${WIREMOCK_PORT:-8081}:8080"
+
+  service:
+    build:
+      context: ./service
+      args:
+        GIT_SHA: local
+    image: casa-inteligente-service:local
+    depends_on:
+      - wiremock
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      TOKEN_SOURCE: env
+      # Valor obviamente falso, só aceito pelo profile local e pelo WireMock.
+      PARTNER_TOKEN: local-fake-token
+      UPSTREAM_URL: http://wiremock:8080${UPSTREAM_PATH:-/produtos/listar-dispositivos/v1}
+    ports:
+      - "${SERVICE_PORT:-8080}:8080"
+    # Mesmas restrições da task no ECS.
+    read_only: true
+    tmpfs:
+      - /tmp
+    user: "65532:65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g

@@ -1,0 +1,5 @@
+# Profile só para desenvolvimento local (docker compose + WireMock).
+# token.source=env só é aceito com este profile; em qualquer outro a inicialização falha.
+token:
+  source: ${TOKEN_SOURCE:env}
+  env-variable: PARTNER_TOKEN

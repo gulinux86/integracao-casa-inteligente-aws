@@ -1,0 +1,4 @@
+{
+  "request": { "method": "GET", "urlPath": "/cenarios/401/produtos/listar-dispositivos/v1" },
+  "response": { "status": 401, "headers": { "Content-Type": "application/json" }, "jsonBody": { "erro": "token inválido (mock)" } }
+}
