@@ -1,0 +1,38 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+crash.log
+crash.*.log
+*.auto.tfvars
+*.auto.tfvars.json
+secrets.tfvars
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# terraform.tfvars de ambiente SÃO versionados: só dimensionamento, nunca segredos.
+
+# Segredos locais
+.env
+.env.*
+*.pem
+*.key
+
+# Java / Maven
+service/target/
+*.class
+*.log
+hs_err_pid*
+
+# IDE / SO
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Saídas geradas
+dist/
+reports/

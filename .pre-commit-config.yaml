@@ -1,0 +1,32 @@
+# Instale com: pipx install pre-commit && pre-commit install
+# Versões fixadas por tag; o Dependabot não atualiza este arquivo, use `pre-commit autoupdate`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        exclude: \.md$
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: detect-private-key
+
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.110.0
+    hooks:
+      - id: terraform_fmt
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: trivy-config
+        name: trivy config (IaC e Dockerfile)
+        entry: trivy config --exit-code 1 --severity CRITICAL,HIGH --skip-dirs .terraform --ignorefile .trivyignore.yaml .
+        language: system
+        pass_filenames: false
+        files: \.(tf|tfvars)$|Dockerfile$

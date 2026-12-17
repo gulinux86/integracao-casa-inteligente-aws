@@ -1,0 +1,67 @@
+# Alvos de qualidade. Nenhum alvo roda terraform apply/destroy nem precisa de credenciais AWS.
+# Ferramentas ausentes na máquina rodam via Docker com as mesmas versões do CI.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+PWD_ABS     := $(shell pwd)
+TF_DIRS     := infra/bootstrap infra/envs/dev infra/envs/prod
+DOCKER_RUN  := docker run --rm -v $(PWD_ABS):/work -w /work
+CHECKOV     ?= $(if $(shell command -v checkov),checkov,$(DOCKER_RUN) bridgecrew/checkov:latest)
+ACTIONLINT  ?= $(if $(shell command -v actionlint),actionlint,$(DOCKER_RUN) rhysd/actionlint:latest)
+GITLEAKS    ?= $(if $(shell command -v gitleaks),gitleaks,$(DOCKER_RUN) zricethezav/gitleaks:latest)
+HADOLINT    ?= $(if $(shell command -v hadolint),hadolint,docker run --rm -i hadolint/hadolint:latest-debian hadolint)
+MVN         ?= $(if $(shell command -v mvn),mvn,docker run --rm -v $(PWD_ABS)/service:/work -v $(HOME)/.m2:/root/.m2 -v /var/run/docker.sock:/var/run/docker.sock -w /work maven:3.9-eclipse-temurin-21 mvn)
+PANDOC      ?= $(DOCKER_RUN) pandoc/extra:latest
+IMAGE       ?= casa-inteligente-service:local
+
+.PHONY: help fmt fmt-check validate lint test build image scan scan-iac scan-image scan-secrets local-up local-down docs-pdf check
+
+help: ## Lista os alvos
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
+
+fmt: ## Formata o Terraform
+	terraform fmt -recursive infra
+
+fmt-check: ## Confere a formatação do Terraform
+	terraform fmt -check -recursive infra
+
+validate: ## terraform init -backend=false + validate em cada raiz
+	@for d in $(TF_DIRS); do echo "== $$d"; terraform -chdir=$$d init -backend=false -input=false >/dev/null && terraform -chdir=$$d validate || exit 1; done
+
+lint: ## tflint, actionlint e hadolint
+	tflint --init >/dev/null
+	tflint --recursive --config $(PWD_ABS)/.tflint.hcl
+	$(ACTIONLINT)
+	$(HADOLINT) < service/Dockerfile
+
+test: ## Build e testes do serviço (Maven)
+	$(MVN) -B verify
+
+image: ## Build da imagem do serviço
+	docker build --build-arg GIT_SHA=$$(git rev-parse --short HEAD 2>/dev/null || echo local) -t $(IMAGE) service
+
+scan-iac: ## checkov + trivy config
+	$(CHECKOV) -d infra --framework terraform --quiet --compact
+	trivy config --exit-code 1 --severity CRITICAL,HIGH --skip-dirs '**/.terraform' --ignorefile .trivyignore.yaml .
+
+scan-image: image ## trivy image (falha em CRITICAL)
+	trivy image --severity HIGH,CRITICAL --exit-code 0 $(IMAGE)
+	trivy image --severity CRITICAL --exit-code 1 $(IMAGE)
+
+scan-secrets: ## gitleaks no repositório
+	$(GITLEAKS) detect --source /work --no-banner --redact
+
+scan: scan-iac scan-secrets scan-image ## Todos os scans
+
+local-up: ## Sobe serviço + WireMock (docker compose)
+	docker compose up -d --build
+
+local-down: ## Derruba o ambiente local
+	docker compose down -v
+
+docs-pdf: ## Gera dist/arquitetura-e-operacao.pdf com pandoc (Docker)
+	mkdir -p dist
+	$(PANDOC) --resource-path=docs -o dist/arquitetura-e-operacao.pdf --toc -V geometry:margin=2cm -V lang=pt-BR --pdf-engine=xelatex -V mainfont="DejaVu Sans" -V monofont="DejaVu Sans Mono" \
+	  docs/ARCHITECTURE.md docs/runbook.md docs/slo.md docs/custo-finops.md docs/token-rotation.md docs/postmortem-simulado.md
+
+check: fmt-check validate lint test scan-iac ## Tudo que o CI roda, local

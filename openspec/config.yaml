@@ -1,0 +1,27 @@
+schema: spec-driven
+
+context: |
+  Projeto: serviço de integração com parceiro ("Casa Inteligente") publicado na AWS.
+  Objetivo: case técnico para a vaga de DevOps III. A nota vem de infraestrutura, segurança,
+  CI/CD, observabilidade e da clareza das decisões. A regra de negócio é mínima.
+  Stack: Java 21 + Spring Boot (Maven), Docker multi-stage, Terraform >= 1.10 (provider AWS),
+  ECS Fargate atrás de um ALB, ECR, Secrets Manager + KMS, CloudWatch, GitHub Actions (OIDC com a AWS).
+  Decisão de compute: ECS Fargate, não EKS (justificativa vira ADR).
+  Idioma: toda a documentação (README, arquitetura, ADRs, runbook, post-mortem, SLO, custo),
+  esta especificação e as mensagens de commit em português do Brasil. Código, identificadores,
+  nomes de recursos Terraform e nomes de arquivos de workflow em inglês, por convenção da indústria.
+  Ambiente: Linux, sem credenciais AWS nesta sessão.
+
+rules:
+  proposal:
+    - Informe quais IDs de requisito do case (RT01..RT12) a mudança cobre.
+    - Inclua o impacto de custo (recursos AWS pagos introduzidos) e um plano de rollback.
+  specs:
+    - Escreva requisitos com DEVE (SHALL) e ao menos um cenário QUANDO/ENTÃO por requisito.
+    - Requisitos de segurança (segredos, IAM, rede) têm cenários próprios.
+  design:
+    - Liste as alternativas consideradas e por que foram rejeitadas (viram ADRs).
+    - Nomeie cada recurso AWS pago e a variável que o desliga ou reduz.
+  tasks:
+    - Cada tarefa cabe em um commit e termina com um comando de verificação.
+    - Nunca inclua tarefa que rode terraform apply ou terraform destroy.
