@@ -12,7 +12,7 @@
 - **Verificado**:
   - `mvn -B verify` (no contêiner `maven:3.9-eclipse-temurin-21`): 26 testes, 0 falhas; JaCoCo 90,9% de linhas (mínimo 70%).
   - `docker build -t svc:test service`: 220 MB, usuário `65532:65532`.
-  - `trivy image --severity CRITICAL,HIGH svc:test`: 0 CRITICAL; HIGH só em 2 pacotes do sistema sem correção publicada (`libexpat1`, `libuuid1`; 9 CVEs, recontadas na Mudança 07).
+  - `trivy image --severity CRITICAL,HIGH svc:test`: 0 CRITICAL; HIGH só em 2 pacotes do sistema sem correção publicada (`libexpat1`, `libuuid1`; 9 CVEs, recontadas na Mudança 07 e eliminadas na Mudança 09).
   - `hadolint`: sem achados.
   - `docker compose up -d` (com `SERVICE_PORT=18080`, porque a 8080 estava ocupada na máquina): `/health` → 200 `{"status":"UP"}`; `/dispositivos` → 200 com o corpo do stub; cenário 500 → 503 `application/problem+json` com `Retry-After: 30`; contêiner com `ReadonlyRootfs=true`, `CapDrop=[ALL]`; token falso ausente dos logs.
 - **Falta (usuário)**: smoke test único contra a API real depois do deploy, para confirmar os itens 3 a 6 de `docs/open-questions.md`.
@@ -83,6 +83,11 @@
   - `gitleaks` no histórico e nos arquivos antes de tornar o repositório público: nenhum vazamento; o ID da conta não está em nenhum arquivo.
 - **Falta (usuário)**: disparar o `terraform-deploy` no dev, cadastrar token e API key e capturar as evidências.
 
+## Mudança 09: imagem sem CVEs HIGH (`m09-imagem-sem-cves-high`)
+
+- **Feito**: runtime `gcr.io/distroless/cc-debian13:nonroot` com JRE 21 do `jlink`; teste de inicialização do contêiner no CI; gate do `trivy image` em HIGH e CRITICAL; ADR 006 atualizado.
+- **Verificado** (pipeline do PR, 2026-12-17): `trivy image` com 0 achados nos 14 pacotes do sistema e em todos os jars; `/health` 200 e `/dispositivos` 503 com o parceiro inacessível, com raiz somente leitura e sem capabilities; hadolint, testes e demais checks verdes. Antes da mudança: 9 CVEs HIGH (`libexpat1`, `libuuid1`).
+
 ## Estado final
 
-As 8 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
+As 9 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
