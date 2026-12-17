@@ -9,7 +9,7 @@ A imagem precisa ser enxuta, rodar sem root, sem ferramentas de shell e sem vuln
 
 ## Decisão
 
-Build com `maven:3.9-eclipse-temurin-21`; runtime com `gcr.io/distroless/cc-debian13:nonroot` mais uma JRE 21 mínima montada com `jlink` no estágio de build (mesmo Temurin), ambos fixados por digest. Jar extraído em camadas (`-Djarmode=tools extract --layers`).
+Build com `maven:3.9-eclipse-temurin-21`; runtime com `gcr.io/distroless/cc-debian13:nonroot` mais uma JRE 21 mínima montada com `jlink` num estágio próprio a partir de `eclipse-temurin:21-jdk-noble`, todos fixados por digest. A versão do Java de produção fica no nome dessa imagem: uma atualização da imagem do Maven (que o Dependabot pode propor com outro JDK) só afeta a compilação, que continua com `release 21`. Jar extraído em camadas (`-Djarmode=tools extract --layers`).
 
 Histórico medido em 2026-12-17:
 
