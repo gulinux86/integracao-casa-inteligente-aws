@@ -44,6 +44,10 @@ WORKDIR /app
 COPY --from=build /build/target/extracted/dependencies/ ./
 COPY --from=build /build/target/extracted/snapshot-dependencies/ ./
 COPY --from=build /build/target/extracted/application/ ./
+# No ECS a raiz é somente leitura e /tmp é um volume da task. O VOLUME faz o Fargate copiar
+# para o volume as permissões do /tmp da imagem (1777); sem ele, o volume nasce root 0755 e
+# o Tomcat não consegue criar /tmp/tomcat com o usuário 65532.
+VOLUME ["/tmp"]
 USER 65532:65532
 EXPOSE 8080
 # Funciona com sistema de arquivos raiz somente leitura: só /tmp precisa ser gravável.
