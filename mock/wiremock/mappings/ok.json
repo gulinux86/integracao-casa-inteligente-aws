@@ -3,6 +3,12 @@
   "response": {
     "status": 200,
     "headers": { "Content-Type": "application/json" },
-    "jsonBody": { "mock": true, "observacao": "corpo fictício do WireMock; o formato real do parceiro não é modelado", "itens": [ { "id": "mock-1" }, { "id": "mock-2" } ] }
+    "jsonBody": {
+      "status": "sucesso",
+      "data": [
+        { "ns": "MOCK0000000001", "modelo": "mock-modelo-a", "nome": "Dispositivo mock 1", "status": "online", "subdispositivo": false, "origem": "vinculado" },
+        { "ns": "MOCK0000000002", "modelo": "mock-modelo-b", "nome": "Dispositivo mock 2", "status": "offline", "subdispositivo": false, "origem": "vinculado" }
+      ]
+    }
   }
 }
