@@ -250,16 +250,14 @@ data "aws_iam_policy_document" "deploy_support" {
   }
   statement {
     sid = "CloudWatchCompositeAlarms"
-    # A AWS autoriza PutCompositeAlarm contra alarm:* (confirmado no CloudTrail), não contra o
-    # ARN do alarme; o escopo vem da tag do projeto na requisição.
+    # PutCompositeAlarm é autorizado primeiro contra alarm:* e depois contra o ARN do alarme
+    # (ambos vistos no CloudTrail), e a chamada não traz as tags na forma que aws:RequestTag
+    # avalia. Risco aceito: a role pode criar ou sobrescrever alarmes compostos da conta, que
+    # não dão acesso a dados nem a outros recursos.
     actions   = ["cloudwatch:PutCompositeAlarm"]
     resources = ["${local.arn_prefix.cw}:alarm:*"]
-    condition {
-      test     = "StringEquals"
-      variable = "aws:RequestTag/project"
-      values   = [var.project]
-    }
   }
+
   statement {
     sid       = "CloudWatchDashboards"
     actions   = ["cloudwatch:PutDashboard", "cloudwatch:DeleteDashboards"]

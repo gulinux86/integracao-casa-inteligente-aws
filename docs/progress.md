@@ -98,8 +98,11 @@
 
 O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
 
-- **Permissões da role de deploy** (bootstrap aplicado, conferido no simulador do IAM e no CloudTrail): criação de sub-rede, SG, route table, flow log e NAT também é autorizada no recurso "pai" (VPC, sub-rede, EIP), onde vale a tag que ele já tem; regras de SG são recursos `security-group-rule` com tag própria; o SG default precisa receber a tag do projeto; `PutCompositeAlarm` é autorizado contra `alarm:*`, com escopo pela tag da requisição.
+- **Permissões da role de deploy** (bootstrap aplicado, conferido no simulador do IAM e no CloudTrail): criação de sub-rede, SG, route table, flow log e NAT também é autorizada no recurso "pai" (VPC, sub-rede, EIP), onde vale a tag que ele já tem; regras de SG são recursos `security-group-rule` com tag própria; o SG default precisa receber a tag do projeto; `PutCompositeAlarm` é autorizado contra `alarm:*` e contra o ARN do alarme, sem suporte à tag da requisição, então fica liberado em `alarm:*` (risco aceito: só alarmes compostos).
 - **`/tmp` no Fargate**: o volume da task nascia `root 0755` e o Tomcat (usuário 65532) não criava `/tmp/tomcat`. O Dockerfile declara `VOLUME ["/tmp"]`, que faz o Fargate herdar o `1777` da imagem. O teste de inicialização do CI passou a montar `/tmp` como volume, igual ao Fargate, em vez de `tmpfs`.
+
+- **Resultado** (2026-12-17): dev no ar em `us-east-1`, service estável com 1 task, target `healthy` no ALB, `/health` 200. `/dispositivos` responde 503 até o token e a API key serem cadastrados.
+- **Rollback do workflow**: falhou ao tentar voltar para uma task definition já desativada pelo Terraform; o passo passou a conferir se a revisão anterior está `ACTIVE`.
 
 ## Estado final
 

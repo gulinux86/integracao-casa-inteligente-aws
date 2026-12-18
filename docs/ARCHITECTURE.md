@@ -99,6 +99,7 @@ O pipeline segue o mesmo modelo do projeto `eks-terraform`: deploy só manual, p
 | `terraform-plan.yml` | pull request que altera `infra/**`; `workflow_dispatch` com escolha de ambiente | validação, depois a role **plan** (somente leitura, sem environment); `terraform plan -lock=false` do dev (ou do ambiente escolhido) com a imagem em execução; comentário único no PR, atualizado a cada push; Infracost se `INFRACOST_API_KEY` existir |
 | `security-scan.yml` | pull request que altera `infra/**` | chama o `_security-scan.yml` |
 | `lint.yml` | pull request que altera workflows | actionlint e shellcheck, binários baixados com checksum conferido |
+| `terraform-destroy.yml` | só `workflow_dispatch`: `environment` e `confirm` (o nome do ambiente digitado) | job único com `environment: <ambiente>` e a role **deploy**; desliga as proteções contra exclusão, `plan -destroy -out`, apply do plan salvo, lista o que sobrou com a tag do ambiente; não toca no bootstrap |
 | `terraform-deploy.yml` | só `workflow_dispatch`: `environment` (`dev` ou `prod`) e `image_tag` opcional | gates `test` (`ci.yml`), `validate` e `security`; depois um job `deploy` com `environment: <ambiente>`: role **deploy**, cria o ECR se for o primeiro deploy, build e push só se a imagem ainda não existe (tag = SHA), `plan -out`, apply do plan salvo, smoke test e rollback para a task definition anterior se algo falhar |
 
 Nada é aplicado no merge: o disparo manual do `terraform-deploy` é a chave. Para promover ao prod a mesma imagem testada no dev, dispare com `environment: prod` e `image_tag` igual ao SHA do deploy do dev.
@@ -222,15 +223,10 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 
 ## Como destruir (na ordem)
 
-1. Não dispare o `terraform-deploy` durante a destruição (nada aplica sozinho).
-2. Ambiente dev:
+1. Não dispare o `terraform-deploy` durante a destruição (nada aplica sozinho; o destroy usa o mesmo grupo de concorrência e espera um deploy em andamento terminar).
+2. Ambiente: Actions → `terraform-destroy` → Run workflow → `environment: dev` e `confirm: dev`. O workflow confere a confirmação, desliga as proteções contra exclusão (ALB e ECR, relevantes no prod), gera o `plan -destroy`, aplica o plan salvo e lista no resumo o que sobrou com a tag do ambiente. No `prod`, o job também espera a aprovação do environment. O bootstrap não é tocado: o próximo deploy usa o mesmo bucket e as mesmas roles.
 
-   ```bash
-   cd infra/envs/dev
-   terraform destroy -var "image_tag=$(git rev-parse HEAD)"
-   ```
-
-   No dev, o ECR é apagado com as imagens (`ecr_force_delete = true`), os segredos são apagados na hora (`secret_recovery_window_days = 0`) e o ALB não tem proteção contra exclusão. No **prod** (se algum dia aplicado), desligue antes `alb_deletion_protection`, e os segredos ficam 30 dias em exclusão agendada: para reutilizar o nome antes disso, `aws secretsmanager delete-secret --secret-id <arn> --force-delete-without-recovery`.
+   No dev, o ECR é apagado com as imagens (`ecr_force_delete = true`), os segredos são apagados na hora (`secret_recovery_window_days = 0`) e o ALB não tem proteção contra exclusão. No **prod**, as proteções do ALB e do ECR são desligadas pelo próprio workflow, e os segredos ficam 30 dias em exclusão agendada: para reutilizar o nome antes disso, `aws secretsmanager delete-secret --secret-id <arn> --force-delete-without-recovery`.
 
 3. Bucket de state (o bootstrap tem `prevent_destroy` e versionamento de propósito):
 
