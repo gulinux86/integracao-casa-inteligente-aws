@@ -1,5 +1,5 @@
 {
-  "request": { "method": "GET", "urlPath": "/produtos/listar-dispositivos/v1" },
+  "request": { "method": "POST", "urlPath": "/produtos/listar-dispositivos/v1" },
   "response": {
     "status": 200,
     "headers": { "Content-Type": "application/json" },

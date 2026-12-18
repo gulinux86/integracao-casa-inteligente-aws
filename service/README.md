@@ -12,7 +12,9 @@ Spring Boot 4.0.11, Java 21, Maven. Endpoints:
 | Variável | Padrão | Uso |
 |---|---|---|
 | `UPSTREAM_URL` | endpoint de listagem do parceiro | URL completa |
-| `UPSTREAM_METHOD` | `GET` | Método HTTP; retry só se for idempotente |
+| `UPSTREAM_METHOD` | `POST` | Método HTTP, conforme a documentação do parceiro |
+| `UPSTREAM_BODY` | `{"tamanhoPagina":20,"pagina":1,"origem":"todos"}` | Corpo JSON enviado sem alteração com `Content-Type: application/json`; vazio não envia corpo |
+| `UPSTREAM_RETRYABLE` | `true` | Permite retry; a listagem só consulta dados, então repetir é seguro mesmo em POST. Sem valor, só métodos idempotentes têm retry |
 | `UPSTREAM_AUTH_HEADER` | `Authorization` | Nome do cabeçalho de autenticação |
 | `UPSTREAM_AUTH_SCHEME` | `Bearer` | Prefixo do valor; vazio envia só o token |
 | `UPSTREAM_CONNECT_TIMEOUT` / `UPSTREAM_READ_TIMEOUT` | `2s` / `5s` | Timeouts |

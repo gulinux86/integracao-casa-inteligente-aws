@@ -16,7 +16,7 @@ import org.springframework.http.ResponseEntity;
 class ProblemHandlerTest {
 
     private final ProblemHandler handler = new ProblemHandler(new PartnerProperties(
-            URI.create("http://partner"), "GET", null, "Bearer", null, null, Duration.ofSeconds(30)));
+            URI.create("http://partner"), "POST", null, "Bearer", null, null, null, null, Duration.ofSeconds(30)));
 
     @Test
     void serverErrorBecomes503WithRetryAfter() {

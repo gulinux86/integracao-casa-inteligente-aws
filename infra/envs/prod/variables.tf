@@ -142,9 +142,9 @@ variable "upstream_url" {
 }
 
 variable "upstream_method" {
-  description = "Método HTTP do endpoint do parceiro."
+  description = "Método HTTP do endpoint do parceiro (a documentação do parceiro usa POST com corpo JSON)."
   type        = string
-  default     = "GET"
+  default     = "POST"
 }
 
 variable "upstream_auth_header" {
