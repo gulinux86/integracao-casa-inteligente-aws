@@ -30,7 +30,7 @@ O token temporário do parceiro expirou às 09:12. A partir daí, todas as chama
 | 09:24 | Plantão reconhece o alerta; abre o runbook, cenário 1. |
 | 09:27 | Logs Insights confirma pares `upstream_token_refresh` → `upstream_unauthorized` com `upstreamStatus` 401; `describe-secret` mostra `LastChangedDate` de 7 dias antes. |
 | 09:31 | Plantão não tem acesso ao portal do parceiro; procura quem tem. |
-| 09:46 | Pessoa com acesso ao portal gera o token novo (menu Contas, Token Temporário). |
+| 09:46 | Pessoa com acesso ao portal gera o token novo (página Contas, Adicionar Conta). |
 | 09:51 | Token gravado com `put-secret-value` lendo de `/dev/stdin`. |
 | 09:52 | Próxima chamada recebe 401, relê o segredo e passa a usar o token novo: 200. |
 | 09:54 | Taxa de erro volta a 0; alarmes voltam a OK às 09:58. |

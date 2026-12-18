@@ -1,4 +1,4 @@
 {
-  "request": { "method": "GET", "urlPath": "/cenarios/500/produtos/listar-dispositivos/v1" },
+  "request": { "method": "POST", "urlPath": "/cenarios/500/produtos/listar-dispositivos/v1" },
   "response": { "status": 500, "body": "erro interno (mock)" }
 }

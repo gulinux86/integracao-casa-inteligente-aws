@@ -47,7 +47,11 @@ management:
 
 partner:
   url: ${UPSTREAM_URL:https://api-casainteligente.intelbras.com.br/produtos/listar-dispositivos/v1}
-  method: ${UPSTREAM_METHOD:GET}
+  # Contrato do parceiro: POST com corpo JSON de paginação (docs/open-questions.md, itens 4 e 5).
+  method: ${UPSTREAM_METHOD:POST}
+  body: '${UPSTREAM_BODY:{"tamanhoPagina":20,"pagina":1,"origem":"todos"}}'
+  # A listagem só consulta dados, então repetir a chamada é seguro mesmo sendo POST.
+  retryable: ${UPSTREAM_RETRYABLE:true}
   auth-header: ${UPSTREAM_AUTH_HEADER:Authorization}
   auth-scheme: ${UPSTREAM_AUTH_SCHEME:Bearer}
   connect-timeout: ${UPSTREAM_CONNECT_TIMEOUT:2s}

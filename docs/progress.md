@@ -104,6 +104,13 @@ O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
 - **Resultado** (2026-12-17): dev no ar em `us-east-1`, service estável com 1 task, target `healthy` no ALB, `/health` 200. `/dispositivos` responde 503 até o token e a API key serem cadastrados.
 - **Rollback do workflow**: falhou ao tentar voltar para uma task definition já desativada pelo Terraform; o passo passou a conferir se a revisão anterior está `ACTIVE`.
 
+## Mudança 11: contrato `POST` do parceiro (`m11-contrato-post-do-parceiro`)
+
+- **Motivo** (2026-12-18): no primeiro smoke test com o token real, o parceiro respondeu 500 nas 3 tentativas. A documentação do parceiro confirmou `POST` com corpo JSON de paginação, `Authorization: Bearer` e validade máxima de 2 horas do token.
+- **Mudou**: método padrão `POST`; `UPSTREAM_BODY` (padrão `{"tamanhoPagina":20,"pagina":1,"origem":"todos"}`); `UPSTREAM_RETRYABLE=true` para manter o retry na listagem; stubs e testes em `POST`, com teste do corpo e do `Content-Type` enviados.
+- **Verificação**: `mvn verify` com 43 testes verdes; `terraform validate` em dev e prod.
+- **Pendente**: renovação automática pelo `/autenticacao/renovarToken` (contrato não verificado, `docs/open-questions.md` item 11).
+
 ## Estado final
 
-As 10 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
+As 11 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.

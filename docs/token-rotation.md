@@ -1,6 +1,6 @@
 # Troca do token do parceiro
 
-O token de acesso à API do parceiro é temporário e **expira**. Ele fica só no AWS Secrets Manager (segredo `casa-inteligente-<env>-partner-token`), nunca em código, imagem, repositório, variáveis do pipeline, logs ou state do Terraform. O Terraform cria o segredo **sem valor**; o valor é gravado por este procedimento.
+O token de acesso à API do parceiro é temporário e **expira em no máximo 2 horas**, segundo a documentação do parceiro. A mesma documentação cita o endpoint `/autenticacao/renovarToken` para obter um token de duração estendida; enquanto o contrato desse endpoint não for verificado, a troca segue manual, por este procedimento (`docs/open-questions.md`, item 11). Ele fica só no AWS Secrets Manager (segredo `casa-inteligente-<env>-partner-token`), nunca em código, imagem, repositório, variáveis do pipeline, logs ou state do Terraform. O Terraform cria o segredo **sem valor**; o valor é gravado por este procedimento.
 
 ## Quando trocar
 
@@ -10,7 +10,7 @@ O token de acesso à API do parceiro é temporário e **expira**. Ele fica só n
 
 ## Passo a passo (terminal do operador, com credenciais AWS de quem pode gravar o segredo)
 
-1. **Gerar o token** no portal do parceiro: menu **Contas**, depois **Token Temporário**. Copie o valor. Não cole em chat, ticket nem arquivo.
+1. **Gerar o token** na plataforma de gerenciamento de APIs do parceiro: página **Contas**, **Adicionar Conta**, seguindo o cadastro. Copie o valor. Não cole em chat, ticket nem arquivo.
 
 2. **Descobrir o segredo** (o ARN não é sensível):
 

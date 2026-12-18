@@ -1,4 +1,4 @@
 {
-  "request": { "method": "GET", "urlPath": "/cenarios/lento/produtos/listar-dispositivos/v1" },
+  "request": { "method": "POST", "urlPath": "/cenarios/lento/produtos/listar-dispositivos/v1" },
   "response": { "status": 200, "fixedDelayMilliseconds": 8000, "headers": { "Content-Type": "application/json" }, "jsonBody": [] }
 }

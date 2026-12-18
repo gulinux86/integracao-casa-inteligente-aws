@@ -18,7 +18,7 @@ import org.springframework.web.client.RestClient;
 
 /**
  * Calls the partner endpoint. Order of protections, outermost first:
- * token refresh on 401 (once) -> retry (idempotent methods only) -> circuit breaker -> HTTP call.
+ * token refresh on 401 (once) -> retry (idempotent requests only) -> circuit breaker -> HTTP call.
  */
 @Component
 public class PartnerClient {
@@ -100,11 +100,14 @@ public class PartnerClient {
         String token = tokens.token();
         long start = System.nanoTime();
         try {
-            return restClient.method(HttpMethod.valueOf(props.method()))
+            RestClient.RequestBodySpec spec = restClient.method(HttpMethod.valueOf(props.method()))
                     .uri(props.url())
                     .header(props.authHeader(), props.authorizationValue(token))
-                    .accept(MediaType.APPLICATION_JSON)
-                    .exchange((request, response) -> {
+                    .accept(MediaType.APPLICATION_JSON);
+            if (props.hasBody()) {
+                spec = spec.contentType(MediaType.APPLICATION_JSON).body(props.body());
+            }
+            return spec.exchange((request, response) -> {
                         int status = response.getStatusCode().value();
                         long latencyMs = (System.nanoTime() - start) / 1_000_000;
                         log.atInfo().addKeyValue("event", "upstream_call")

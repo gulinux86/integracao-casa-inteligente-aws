@@ -1,9 +1,11 @@
 package io.casainteligente.integration.partner;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
-import static com.github.tomakehurst.wiremock.client.WireMock.get;
-import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,7 +84,7 @@ class PartnerIntegrationTest {
     @Test
     void okReturnsPartnerJsonUnchanged(CapturedOutput output) throws Exception {
         String body = "{\"dispositivos\":[{\"id\":\"abc\",\"nome\":\"Lâmpada\"}],\"extra\":true}";
-        partner.stubFor(get(PATH).withHeader("Authorization", equalTo("Bearer " + TOKEN))
+        partner.stubFor(post(PATH).withHeader("Authorization", equalTo("Bearer " + TOKEN))
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody(body)));
 
         HttpResponse<String> r = getPath("/dispositivos");
@@ -94,8 +96,21 @@ class PartnerIntegrationTest {
     }
 
     @Test
+    void sendsConfiguredJsonBodyWithPost() throws Exception {
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json").withBody("[]")));
+
+        getPath("/dispositivos");
+
+        partner.verify(1, postRequestedFor(urlEqualTo(PATH))
+                .withHeader("Authorization", equalTo("Bearer " + TOKEN))
+                .withHeader("Content-Type", containing("application/json"))
+                .withRequestBody(equalToJson("{\"tamanhoPagina\":20,\"pagina\":1,\"origem\":\"todos\"}")));
+    }
+
+    @Test
     void emptyListIsPassedThrough() throws Exception {
-        partner.stubFor(get(PATH).willReturn(aResponse().withStatus(200)
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json").withBody("[]")));
 
         HttpResponse<String> r = getPath("/dispositivos");
@@ -106,7 +121,7 @@ class PartnerIntegrationTest {
 
     @Test
     void unauthorizedTwiceBecomes502AfterOneReload(CapturedOutput output) throws Exception {
-        partner.stubFor(get(PATH).willReturn(aResponse().withStatus(401)));
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(401)));
 
         HttpResponse<String> r = getPath("/dispositivos");
 
@@ -114,16 +129,16 @@ class PartnerIntegrationTest {
         assertThat(r.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("problem+json"));
         assertThat(r.body()).doesNotContain(TOKEN);
         Mockito.verify(tokens).invalidate();
-        partner.verify(2, getRequestedFor(urlEqualTo(PATH)));
+        partner.verify(2, postRequestedFor(urlEqualTo(PATH)));
         assertThat(output.getAll()).contains("\"event\":\"upstream_unauthorized\"").doesNotContain(TOKEN);
     }
 
     @Test
     void unauthorizedThenReloadedTokenSucceeds() throws Exception {
         when(tokens.token()).thenReturn(TOKEN, NEW_TOKEN);
-        partner.stubFor(get(PATH).withHeader("Authorization", equalTo("Bearer " + TOKEN))
+        partner.stubFor(post(PATH).withHeader("Authorization", equalTo("Bearer " + TOKEN))
                 .willReturn(aResponse().withStatus(401)));
-        partner.stubFor(get(PATH).withHeader("Authorization", equalTo("Bearer " + NEW_TOKEN))
+        partner.stubFor(post(PATH).withHeader("Authorization", equalTo("Bearer " + NEW_TOKEN))
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json").withBody("[1]")));
 
         HttpResponse<String> r = getPath("/dispositivos");
@@ -135,39 +150,39 @@ class PartnerIntegrationTest {
 
     @Test
     void serverErrorIsRetriedThreeTimesThen503(CapturedOutput output) throws Exception {
-        partner.stubFor(get(PATH).willReturn(aResponse().withStatus(500)));
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(500)));
 
         HttpResponse<String> r = getPath("/dispositivos");
 
         assertThat(r.statusCode()).isEqualTo(503);
         assertThat(r.headers().firstValue("Retry-After")).hasValue("30");
-        partner.verify(3, getRequestedFor(urlEqualTo(PATH)));
+        partner.verify(3, postRequestedFor(urlEqualTo(PATH)));
         assertThat(output.getAll()).contains("\"event\":\"upstream_failure\"");
     }
 
     @Test
     void clientErrorIsNotRetried() throws Exception {
-        partner.stubFor(get(PATH).willReturn(aResponse().withStatus(404)));
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(404)));
 
         HttpResponse<String> r = getPath("/dispositivos");
 
         assertThat(r.statusCode()).isEqualTo(502);
-        partner.verify(1, getRequestedFor(urlEqualTo(PATH)));
+        partner.verify(1, postRequestedFor(urlEqualTo(PATH)));
     }
 
     @Test
     void slowResponseTimesOutAnd503() throws Exception {
-        partner.stubFor(get(PATH).willReturn(aResponse().withStatus(200).withFixedDelay(1500).withBody("[]")));
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(200).withFixedDelay(1500).withBody("[]")));
 
         HttpResponse<String> r = getPath("/dispositivos");
 
         assertThat(r.statusCode()).isEqualTo(503);
-        partner.verify(3, getRequestedFor(urlEqualTo(PATH)));
+        partner.verify(3, postRequestedFor(urlEqualTo(PATH)));
     }
 
     @Test
     void circuitOpensAndStopsCallingPartner(CapturedOutput output) throws Exception {
-        partner.stubFor(get(PATH).willReturn(aResponse().withStatus(503)));
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(503)));
 
         getPath("/dispositivos"); // 3 failed calls
         getPath("/dispositivos"); // 6 failed calls: window full, 100% failure -> OPEN
@@ -178,7 +193,7 @@ class PartnerIntegrationTest {
 
         assertThat(r.statusCode()).isEqualTo(503);
         assertThat(r.body()).contains("upstream-circuit-open");
-        partner.verify(0, getRequestedFor(urlEqualTo(PATH)));
+        partner.verify(0, postRequestedFor(urlEqualTo(PATH)));
         assertThat(output.getAll()).contains("\"event\":\"circuit_open\"");
     }
 
@@ -188,7 +203,7 @@ class PartnerIntegrationTest {
 
         assertThat(r.statusCode()).isEqualTo(200);
         assertThat(r.body()).isEqualTo("{\"status\":\"UP\"}");
-        partner.verify(0, getRequestedFor(urlEqualTo(PATH)));
+        partner.verify(0, postRequestedFor(urlEqualTo(PATH)));
         Mockito.verifyNoInteractions(tokens);
     }
 }

@@ -1,8 +1,8 @@
 package io.casainteligente.integration.security;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
-import static com.github.tomakehurst.wiremock.client.WireMock.get;
-import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,7 +59,7 @@ class ApiKeyIntegrationTest {
     void setUp() {
         when(tokens.token()).thenReturn("fake-token-value-for-tests");
         when(apiKeys.expectedKey()).thenReturn(API_KEY);
-        partner.stubFor(get(PATH).willReturn(aResponse().withStatus(200)
+        partner.stubFor(post(PATH).willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json").withBody("[]")));
     }
 
@@ -75,7 +75,7 @@ class ApiKeyIntegrationTest {
     void withoutKeyIs401AndPartnerIsNotCalled(CapturedOutput output) throws Exception {
         HttpResponse<String> r = call("/dispositivos", null);
         assertThat(r.statusCode()).isEqualTo(401);
-        partner.verify(0, getRequestedFor(urlEqualTo(PATH)));
+        partner.verify(0, postRequestedFor(urlEqualTo(PATH)));
         assertThat(output.getAll()).contains("\"event\":\"client_unauthorized\"");
     }
 
