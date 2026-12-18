@@ -78,6 +78,15 @@ jobs:
           terraform-version: "1.17.3"
           plan-role-arn: ${{ secrets.AWS_PLAN_ROLE_ARN }}
 
+      # O repositório é público e o ID da conta aparece em ARNs (plan, nomes de imagem,
+      # task definitions): ele é mascarado em todos os logs seguintes do job e fica em
+      # AWS_ACCOUNT_ID para ser removido do que vai para comentários e resumos.
+      - name: Mascarar o ID da conta AWS
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::${account}"
+          echo "AWS_ACCOUNT_ID=${account}" >> "$GITHUB_ENV"
+
       # O bucket vem de um secret: o nome inclui o ID da conta e o repositório é público.
       - name: terraform init
         env:
@@ -121,6 +130,9 @@ jobs:
             const env = process.env.ENV_NAME;
             const tag = `<!-- tf-plan-bot-${env} -->`;
             let plan = fs.readFileSync('/tmp/plan_output.txt', 'utf8');
+            // O comentário é público: tira o ID da conta dos ARNs do plan.
+            const account = process.env.AWS_ACCOUNT_ID;
+            if (account) plan = plan.split(account).join('<ID_DA_CONTA>');
             const status = process.env.PLAN_EXITCODE === '0' ? '✅' : '❌';
             const summary = (plan.match(/^Plan: .*$/m) || plan.match(/^No changes\..*$/m) || ['(sem resumo)'])[0];
             if (plan.length > 60000) plan = plan.slice(0, 60000) + '\n... (truncado; o plan completo está no log do job)';

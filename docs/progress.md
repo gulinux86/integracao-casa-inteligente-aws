@@ -111,6 +111,11 @@ O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
 - **Verificação**: `mvn verify` com 43 testes verdes; `terraform validate` em dev e prod.
 - **Pendente**: renovação automática pelo `/autenticacao/renovarToken` (contrato não verificado, `docs/open-questions.md` item 11).
 
+## Evidências e ID da conta fora do que é público (2026-12-18)
+
+- **Evidências** em `docs/evidence/`: pipeline do PR #10 ao deploy, smoke test da API real, logs sem credenciais e estado do ambiente na AWS, com ID da conta, identificador do ALB e números de série mascarados.
+- **Vazamento corrigido**: o comentário do `terraform plan` nos PRs e os logs do Actions mostravam o ID da conta em ARNs. Os workflows `terraform-plan`, `terraform-deploy` e `terraform-destroy` passaram a mascará-lo (`::add-mask::`), a removê-lo do comentário do plan e a mostrar só o nome da task definition nos resumos. Os comentários antigos dos PRs #7 a #10 foram apagados, porque o histórico de edição do GitHub guardava as versões com o ID.
+
 ## Estado final
 
 As 11 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
