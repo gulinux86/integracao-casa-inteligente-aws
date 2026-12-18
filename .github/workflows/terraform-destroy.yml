@@ -97,9 +97,26 @@ jobs:
       - name: Desligar as proteções contra exclusão (ALB e ECR)
         run: |
           set -euo pipefail
+          # Mira só os recursos protegidos que ainda existem no state. Mirar o módulo inteiro
+          # numa repetição (depois de um destroy parcial) recriava o que já tinha sido apagado.
+          targets=()
+          for addr in module.alb.aws_lb.this module.ecr.aws_ecr_repository.this; do
+            if terraform -chdir="$ROOT" state list "$addr" 2>/dev/null | grep -q .; then
+              targets+=("-target=${addr}")
+            fi
+          done
+          if [ "${#targets[@]}" -eq 0 ]; then
+            echo "ALB e ECR já não existem no state; nada a desproteger."
+            exit 0
+          fi
           # shellcheck disable=SC2086 # UNPROTECT_VARS são argumentos separados de propósito
           terraform -chdir="$ROOT" plan -input=false -no-color -lock-timeout=120s \
-            -target=module.alb -target=module.ecr $UNPROTECT_VARS -var "image_tag=${IMAGE_TAG}" -out=unprotect.tfplan
+            "${targets[@]}" $UNPROTECT_VARS -var "image_tag=${IMAGE_TAG}" -out=unprotect.tfplan | tee /tmp/unprotect.txt
+          # Este passo só pode alterar; criar qualquer coisa aqui é sinal de state inconsistente.
+          if ! grep -qE '^(Plan: 0 to add|No changes)' /tmp/unprotect.txt; then
+            echo "::error::O plan de desproteção criaria recursos; abortado sem aplicar."
+            exit 1
+          fi
           terraform -chdir="$ROOT" apply -input=false -no-color -lock-timeout=120s unprotect.tfplan
 
       # plan -destroy -out e depois apply do plan salvo, como no deploy.
