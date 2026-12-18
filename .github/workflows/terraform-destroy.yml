@@ -65,6 +65,15 @@ jobs:
           terraform-version: "1.17.3"
           deploy-role-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
 
+      # O repositório é público e o ID da conta aparece em ARNs (plan, nomes de imagem,
+      # task definitions): ele é mascarado em todos os logs seguintes do job e fica em
+      # AWS_ACCOUNT_ID para ser removido do que vai para comentários e resumos.
+      - name: Mascarar o ID da conta AWS
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::${account}"
+          echo "AWS_ACCOUNT_ID=${account}" >> "$GITHUB_ENV"
+
       - name: terraform init
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
@@ -119,5 +128,5 @@ jobs:
             echo "### Recursos com a tag do ambiente depois do destroy"
             echo ""
             # A API de tags pode listar por alguns minutos recursos recém-apagados.
-            if [ -z "$left" ]; then echo "Nenhum."; else tr -s '[:space:]' '\n' <<< "$left" | sed 's/^/- /'; fi
+            if [ -z "$left" ]; then echo "Nenhum."; else tr -s '[:space:]' '\n' <<< "$left" | sed -e "s/${AWS_ACCOUNT_ID}/<ID_DA_CONTA>/g" -e 's/^/- /'; fi
           } >> "$GITHUB_STEP_SUMMARY"
