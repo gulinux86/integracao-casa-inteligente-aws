@@ -186,6 +186,15 @@ data "aws_iam_policy_document" "deploy_compute" {
       values   = [var.project]
     }
   }
+  # O provider desassocia o EIP do NAT só pelo ID da associação, e a AWS autoriza a chamada
+  # contra `*/*`, sem o recurso nem as tags dele: a condição por tag acima nunca casa e o
+  # destroy falhava. Risco aceito: a role pode desassociar qualquer EIP da conta (não pode
+  # liberar, criar nem associar fora do projeto).
+  statement {
+    sid       = "Ec2DisassociateAddressByAssociationId"
+    actions   = ["ec2:DisassociateAddress"]
+    resources = ["*"]
+  }
 
 }
 

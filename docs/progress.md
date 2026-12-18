@@ -116,6 +116,12 @@ O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
 - **Evidências** em `docs/evidence/`: pipeline do PR #10 ao deploy, smoke test da API real, logs sem credenciais e estado do ambiente na AWS, com ID da conta, identificador do ALB e números de série mascarados.
 - **Vazamento corrigido**: o comentário do `terraform plan` nos PRs e os logs do Actions mostravam o ID da conta em ARNs. Os workflows `terraform-plan`, `terraform-deploy` e `terraform-destroy` passaram a mascará-lo (`::add-mask::`), a removê-lo do comentário do plan e a mostrar só o nome da task definition nos resumos. Os comentários antigos dos PRs #7 a #10 foram apagados, porque o histórico de edição do GitHub guardava as versões com o ID.
 
+## Destroy pelo pipeline (2026-12-18)
+
+- **Permissão faltando**: o primeiro `terraform-destroy` apagou quase tudo e parou ao desassociar o EIP do NAT. O provider chama `ec2:DisassociateAddress` só com o ID da associação, e a AWS autoriza contra `*/*`, sem as tags do EIP; a condição por tag nunca casava. A role de deploy ganhou essa ação sem condição (risco aceito: desassociar qualquer EIP da conta, sem poder liberar nem associar). Bootstrap aplicado e conferido no simulador do IAM.
+- **Bug na repetição**: o passo que desliga as proteções do ALB e do ECR fazia um apply mirando os módulos inteiros; repetido depois de um destroy parcial, ele recriou VPC, sub-redes, security group, target group e ECR. Os recursos recriados foram apagados no mesmo dia (state vazio, conferido na AWS). O passo agora mira só `aws_lb.this` e `aws_ecr_repository.this` quando eles existem no state e aborta se o plan criaria qualquer recurso.
+- **Logs antigos**: os logs de 4 execuções de deploy anteriores ao mascaramento mostravam o ID da conta e foram apagados; uma varredura das 57 execuções do repositório não encontrou mais o ID.
+
 ## Estado final
 
 As 11 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
