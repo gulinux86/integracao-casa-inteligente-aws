@@ -185,13 +185,23 @@ jobs:
 
           aws ecs wait services-stable --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service"
 
-          # shellcheck disable=SC2016 # backticks são literais JMESPath do --query
-          running=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
-                      --query 'services[0].deployments[?status==`PRIMARY`].[taskDefinition,rolloutState]' --output text)
-          echo "Deployment primário: ${running}"
+          # services-stable volta quando as tasks estão saudáveis, mas o ECS só marca o
+          # rollout como COMPLETED alguns minutos depois (fim do draining e do bake do
+          # circuit breaker). Espera até 10 min; IN_PROGRESS não é falha.
+          running=""
+          for i in $(seq 1 40); do
+            # shellcheck disable=SC2016 # backticks são literais JMESPath do --query
+            running=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
+                        --query 'services[0].deployments[?status==`PRIMARY`].[taskDefinition,rolloutState]' --output text)
+            case "$running" in
+              "${expected}"*COMPLETED) echo "Revisão nova está rodando (checagem ${i}): ${running}"; break ;;
+              "${expected}"*IN_PROGRESS) echo "Rollout em andamento (checagem ${i})"; sleep 15 ;;
+              *) echo "::error::Rollout da revisão nova falhou ou foi revertido pelo ECS: ${running}"; exit 1 ;;
+            esac
+          done
           case "$running" in
-            "${expected}"*COMPLETED) echo "Revisão nova está rodando." ;;
-            *) echo "::error::Esperado ${expected} COMPLETED, encontrado: ${running}"; exit 1 ;;
+            *COMPLETED) ;;
+            *) echo "::error::Rollout não terminou em 10 min: ${running}"; exit 1 ;;
           esac
 
           code=""

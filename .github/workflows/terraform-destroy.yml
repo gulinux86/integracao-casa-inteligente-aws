@@ -119,5 +119,5 @@ jobs:
             echo "### Recursos com a tag do ambiente depois do destroy"
             echo ""
             # A API de tags pode listar por alguns minutos recursos recém-apagados.
-            if [ -z "$left" ]; then echo "Nenhum."; else printf '%s\n' $left | sed 's/^/- /'; fi
+            if [ -z "$left" ]; then echo "Nenhum."; else tr -s '[:space:]' '\n' <<< "$left" | sed 's/^/- /'; fi
           } >> "$GITHUB_STEP_SUMMARY"
