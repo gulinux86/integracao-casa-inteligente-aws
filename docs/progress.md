@@ -109,7 +109,7 @@ O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
 - **Motivo** (2026-12-18): no primeiro smoke test com o token real, o parceiro respondeu 500 nas 3 tentativas. A documentação do parceiro confirmou `POST` com corpo JSON de paginação, `Authorization: Bearer` e validade máxima de 2 horas do token.
 - **Mudou**: método padrão `POST`; `UPSTREAM_BODY` (padrão `{"tamanhoPagina":20,"pagina":1,"origem":"todos"}`); `UPSTREAM_RETRYABLE=true` para manter o retry na listagem; stubs e testes em `POST`, com teste do corpo e do `Content-Type` enviados.
 - **Verificação**: `mvn verify` com 43 testes verdes; `terraform validate` em dev e prod.
-- **Pendente**: renovação automática pelo `/autenticacao/renovarToken` (contrato não verificado, `docs/open-questions.md` item 11).
+- **Token**: troca manual, por decisão (`docs/token-rotation.md`, `docs/open-questions.md` item 11).
 
 ## Evidências e ID da conta fora do que é público (2026-12-18)
 

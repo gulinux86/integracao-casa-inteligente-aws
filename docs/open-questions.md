@@ -14,5 +14,5 @@ Itens que não puderam ser confirmados nesta sessão, com o padrão seguro adota
 | 8 | A porta 8080 do host pode estar ocupada na máquina de desenvolvimento. | `SERVICE_PORT` e `WIREMOCK_PORT` no compose (padrões 8080 e 8081) | `SERVICE_PORT=18080 make local-up` |
 | 9 | SLA de disponibilidade do parceiro. | SLO proposto de 99,5% (`docs/slo.md`), a revisar | Contrato ou suporte do parceiro |
 | 10 | Domínio e certificado ACM para HTTPS. | Só HTTP no ALB (ADR 009) | Definir `certificate_arn` quando houver domínio |
-| 11 | Validade do token temporário do parceiro (quanto tempo dura). | **Confirmado** (2026-12-18): no máximo 2 horas. A documentação cita o endpoint `/autenticacao/renovarToken` para obter um token de duração estendida, cujo contrato (método, corpo, resposta) ainda não foi verificado. Até lá, a troca é manual (`docs/token-rotation.md`) | Documentação do `renovarToken` no portal; automatizar a renovação numa mudança futura |
+| 11 | Validade do token temporário do parceiro (quanto tempo dura). | **Confirmado** (2026-12-18): no máximo 2 horas. A troca é manual, por decisão (`docs/token-rotation.md`) | Nenhuma |
 | 12 | Imagem para ARM64 (Graviton). | `cpu_architecture = "X86_64"` | Adicionar `platforms: linux/amd64,linux/arm64` no build do `terraform-deploy.yml` antes de trocar para `ARM64` |
