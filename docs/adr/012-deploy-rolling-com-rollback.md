@@ -18,6 +18,7 @@ O case pede deploy automatizado com estratégia de rollback e poucos passos manu
 ## Alternativas consideradas
 
 - **Blue/green com CodeDeploy** (RT07): troca de tráfego atômica e rollback por alarme, mas exige dois target groups, listener de teste, AppSpec, role do CodeDeploy e muda o modelo de deploy (o Terraform passa a ignorar a task definition do service). Avaliado na Mudança 06.
+- **Blue/green, canary ou linear nativos do ECS** (RT07, revisão de 2026-12-21): o Terraform continua dono do service, mas exige segundo target group, listener rule de produção e mudanças no IAM do bootstrap. Não implementado; motivos e caminho no ADR 018.
 - **Só o circuit breaker do ECS**: não pega uma aplicação que sobe saudável mas está errada; o smoke test cobre parte disso.
 - **`terraform apply` sem plan salvo**: o que roda poderia diferir do que foi aprovado. Rejeitada.
 
