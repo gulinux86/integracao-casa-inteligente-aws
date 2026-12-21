@@ -8,7 +8,7 @@
 
 Até aqui cada ambiente era uma raiz só (`infra/envs/dev` e `infra/envs/prod`, com arquivos iguais) e um state só (`<env>/terraform.tfstate`). A rede (VPC, sub-redes, NAT, flow logs) e a aplicação (ECR, segredos, WAF, ALB, cluster e service ECS, observabilidade) subiam e caíam no mesmo `terraform apply`.
 
-O dono do projeto discordou desse desenho e pediu a mesma separação do projeto pessoal `eks-terraform`, que divide a base (`foundation`) do que roda sobre ela (`workload`), cada uma com o próprio state. Além de manter o padrão, a separação traz um ganho técnico: a base e a aplicação mudam em ritmos diferentes, e um deploy da aplicação deixa de planejar a rede.
+O dono do projeto discordou desse desenho e pediu a mesma separação do projeto pessoal `eks-terraform`, que divide a base (`foundation`) do que roda sobre ela (`workload`), cada uma com o próprio state. Os motivos do dono do projeto: reduzir o *blast radius* (um erro num deploy da aplicação não atinge a rede nem o cluster), facilitar a manutenção (cada camada muda, é revisada e aplicada separadamente) e as vantagens de um state por camada (plans menores, locks independentes, aplicação destruída e recriada sem tocar a base).
 
 ## Decisão
 

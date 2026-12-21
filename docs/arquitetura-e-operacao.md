@@ -46,7 +46,7 @@ O workload só lê as saídas do foundation (`terraform_remote_state`); um scrip
 |---|---|---|---|
 | ECS Fargate em vez de EKS | um serviço só; sem control plane pago nem cluster para operar | menos portabilidade | 002 |
 | Região `us-east-1` | região padrão da conta; ~40% mais barato que `sa-east-1` | latência maior até o parceiro | 022 |
-| Camadas `foundation` e `workload` | mesmo padrão do `eks-terraform`; deploy da aplicação não toca a rede | dois states e ordem de apply/destroy | 023 |
+| Camadas `foundation` e `workload`, cada uma com state próprio | menor *blast radius* (deploy da aplicação não toca rede nem cluster), manutenção mais fácil, plans menores e locks independentes; mesmo padrão do `eks-terraform` | dois states e ordem de apply/destroy | 023 |
 | Segredo sem valor no Terraform, lido em runtime | token fora do state; troca sem deploy | chamada ao Secrets Manager (com cache de 5 min) | 010 |
 | Deploy rolling com circuit breaker, smoke test e rollback | Terraform continua dono do service | sem blue/green nem canário | 012, 018 |
 | `/health` sem chamar o parceiro | queda do parceiro não recicla as tasks | `/health` não mede a dependência | 011 |
