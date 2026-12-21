@@ -134,15 +134,57 @@ Os erros seguem *problem details* (`application/problem+json`, campo `type` com 
 
 ### 7.3 No ambiente AWS (dev), contra a API real
 
-Poucas chamadas manuais, uma de cada:
+Procedimento usado no smoke test de 2026-12-18 (evidência em `docs/evidence/2026-12-18-smoke-api.md`). Só os comandos ficam aqui: a URL real, o token e a API key nunca vão para o repositório, para o pipeline nem para este documento. O token é gravado lendo da entrada padrão, então não aparece na tela, no histórico do shell nem na lista de processos. A API key é lida para uma variável e não é impressa; ela aparece na lista de processos só enquanto o `curl` roda, por isso o teste é feito na máquina do operador.
+
+**1. Variáveis do ambiente e URL do ALB**
 
 ```bash
-URL=$(terraform -chdir=infra/workload output -raw service_url)
-curl -i "$URL/health"                                            # 200 {"status":"UP"}
-curl -i "$URL/dispositivos"                                      # 401 unauthorized (sem chave)
-curl -i -H "X-API-Key: errada" "$URL/dispositivos"               # 401 unauthorized
-curl -i -H "X-API-Key: <chave do cofre>" "$URL/dispositivos"     # 200, dispositivos da conta de teste
+export AWS_REGION=us-east-1
+P=casa-inteligente-dev
+URL="http://$(aws elbv2 describe-load-balancers --names "$P-alb" \
+  --query 'LoadBalancers[0].DNSName' --output text)"
 ```
+
+**2. Token do parceiro** (gerado na plataforma em Contas → Token Temporário; dura no máximo 2 horas)
+
+```bash
+aws secretsmanager put-secret-value --secret-id "$P-partner-token" \
+  --secret-string file:///dev/stdin
+# cole o token, Enter, depois Ctrl+D
+```
+
+**3. API key dos clientes** (gerar só na primeira vez; depois, só ler)
+
+```bash
+openssl rand -base64 32 | tr -d '\n' | aws secretsmanager put-secret-value \
+  --secret-id "$P-api-key" --secret-string file:///dev/stdin
+KEY=$(aws secretsmanager get-secret-value --secret-id "$P-api-key" \
+  --query SecretString --output text)        # fica na variável, não é impressa
+```
+
+**4. As quatro chamadas** (só a quarta chega à API real do parceiro)
+
+```bash
+curl -s -i "$URL/health"                                   # 1. 200
+curl -s -i "$URL/dispositivos"                             # 2. 401, sem chave
+BAD_KEY=chave-invalida-de-teste
+curl -s -i -H "X-API-Key: $BAD_KEY" "$URL/dispositivos"    # 3. 401, chave errada
+curl -s -D - -H "X-API-Key: $KEY" "$URL/dispositivos" | jq .   # 4. 200
+unset KEY
+```
+
+**5. Respostas esperadas** (obtidas em 2026-12-18)
+
+| # | Requisição | Resposta |
+|---|---|---|
+| 1 | `GET /health` | `200`, corpo `{"status":"UP"}`, sem chamar o parceiro |
+| 2 | `GET /dispositivos` sem `X-API-Key` | `401`, `application/problem+json`: `{"type":"urn:casa-inteligente:problem:unauthorized","title":"Não autorizado","status":401,"detail":"Credencial ausente ou inválida."}` |
+| 3 | `GET /dispositivos` com chave inválida | `401`, o mesmo corpo do teste 2 |
+| 4 | `GET /dispositivos` com a chave válida | `200`, o JSON do parceiro sem alteração (3 dispositivos da conta de teste), `Cache-Control: no-store`, em cerca de 2 s |
+
+Toda resposta traz `X-Request-Id`, que liga a chamada à linha de log.
+
+**6. Se algo der errado**
 
 | Situação | Resposta esperada | O que fazer |
 |---|---|---|
