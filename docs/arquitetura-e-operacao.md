@@ -134,7 +134,7 @@ Os erros seguem *problem details* (`application/problem+json`, campo `type` com 
 
 ### 7.3 No ambiente AWS (dev), contra a API real
 
-Procedimento usado no smoke test de 2026-12-18 (evidência em `docs/evidence/2026-12-18-smoke-api.md`). Só os comandos ficam aqui: a URL real, o token e a API key nunca vão para o repositório, para o pipeline nem para este documento. O token é gravado lendo da entrada padrão, então não aparece na tela, no histórico do shell nem na lista de processos. A API key é lida para uma variável e não é impressa; ela aparece na lista de processos só enquanto o `curl` roda, por isso o teste é feito na máquina do operador.
+Procedimento usado nos smoke tests de 2026-12-18 (evidência em `docs/evidence/2026-12-18-smoke-api.md`) e de 2026-12-21, já com as camadas `foundation` e `workload`. Só os comandos ficam aqui: a URL real, o token e a API key nunca vão para o repositório, para o pipeline nem para este documento. O token é gravado lendo da entrada padrão, então não aparece na tela, no histórico do shell nem na lista de processos. A API key é lida para uma variável e não é impressa; ela aparece na lista de processos só enquanto o `curl` roda, por isso o teste é feito na máquina do operador.
 
 **1. Variáveis do ambiente e URL do ALB**
 
@@ -162,25 +162,38 @@ KEY=$(aws secretsmanager get-secret-value --secret-id "$P-api-key" \
   --query SecretString --output text)        # fica na variável, não é impressa
 ```
 
-**4. As quatro chamadas** (só a quarta chega à API real do parceiro)
+**4. Chamadas e retorno da API** (só o teste 4 chega à API real do parceiro)
 
 ```bash
-curl -s -i "$URL/health"                                   # 1. 200
-curl -s -i "$URL/dispositivos"                             # 2. 401, sem chave
+# 1. Saúde do serviço (não chama o parceiro)
+curl -s -i "$URL/health"
+
+# 2 e 3. Sem chave e com chave inválida (os dois devem dar 401)
+curl -s -i "$URL/dispositivos"
 BAD_KEY=chave-invalida-de-teste
-curl -s -i -H "X-API-Key: $BAD_KEY" "$URL/dispositivos"    # 3. 401, chave errada
-curl -s -D - -H "X-API-Key: $KEY" "$URL/dispositivos" | jq .   # 4. 200
+curl -s -i -H "X-API-Key: $BAD_KEY" "$URL/dispositivos"
+
+# 4. Retorno da API: cabeçalhos na tela (via stderr) e só o JSON no jq
+curl -s -D /dev/stderr -H "X-API-Key: $KEY" "$URL/dispositivos" | jq .
+
+# só o status HTTP e o tempo da chamada
+curl -s -o /dev/null -w 'HTTP %{http_code} | %{time_total}s\n' \
+  -H "X-API-Key: $KEY" "$URL/dispositivos"
+
+# 5. Limpa a chave da sessão do shell
 unset KEY
 ```
 
-**5. Respostas esperadas** (obtidas em 2026-12-18)
+O teste 4 mostra os números de série reais da conta de teste: em prints e evidências, mascare-os (só os 4 últimos caracteres, como em `docs/evidence/`).
+
+**5. Respostas esperadas** (obtidas em 2026-12-18 e confirmadas em 2026-12-21)
 
 | # | Requisição | Resposta |
 |---|---|---|
 | 1 | `GET /health` | `200`, corpo `{"status":"UP"}`, sem chamar o parceiro |
 | 2 | `GET /dispositivos` sem `X-API-Key` | `401`, `application/problem+json`: `{"type":"urn:casa-inteligente:problem:unauthorized","title":"Não autorizado","status":401,"detail":"Credencial ausente ou inválida."}` |
 | 3 | `GET /dispositivos` com chave inválida | `401`, o mesmo corpo do teste 2 |
-| 4 | `GET /dispositivos` com a chave válida | `200`, o JSON do parceiro sem alteração (3 dispositivos da conta de teste), `Cache-Control: no-store`, em cerca de 2 s |
+| 4 | `GET /dispositivos` com a chave válida | `200`, o JSON do parceiro sem alteração (3 dispositivos da conta de teste), `Cache-Control: no-store`, em 2 a 2,5 s (quase todo o tempo é do parceiro) |
 
 Toda resposta traz `X-Request-Id`, que liga a chamada à linha de log.
 
@@ -188,8 +201,9 @@ Toda resposta traz `X-Request-Id`, que liga a chamada à linha de log.
 
 | Situação | Resposta esperada | O que fazer |
 |---|---|---|
-| Segredo do token ainda sem valor | 503 `credential-unavailable` | gravar o token (seção 6, passo 4) |
-| Token expirado (até 2 h) | 502 `upstream-auth-failed` e alarme `upstream-unauthorized` | trocar o token (seção 8) |
+| Segredo da API key ainda sem valor (logo depois do primeiro deploy) | 503 `credential-unavailable` em `/dispositivos`, mesmo sem chave | gerar a API key (passo 3) |
+| Segredo do token ainda sem valor | 503 `credential-unavailable` com a chave válida | gravar o token (passo 2) |
+| Token expirado (até 2 h) | 502 `upstream-auth-failed` e alarme `upstream-unauthorized` | gerar outro em Contas → Token Temporário e repetir o passo 2 (seção 8) |
 | API do parceiro fora ou lenta | 503 `upstream-unavailable` ou `upstream-circuit-open` | `docs/runbook.md`, cenário 2 |
 
 Para conferir nos logs (CloudWatch Logs Insights, log group `/casa-inteligente/dev/service`): `fields @timestamp, event, status, upstreamStatus, upstreamLatencyMs, requestId | sort @timestamp desc | limit 20`.
