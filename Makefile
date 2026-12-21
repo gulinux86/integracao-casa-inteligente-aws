@@ -67,9 +67,11 @@ docs-check: ## Links e âncoras dos .md, âncoras do runbook nos alarmes, marcad
 	python3 scripts/check_docs.py
 
 # Requer só Docker: a imagem pandoc/extra traz pandoc e XeLaTeX (fonte Latin Modern).
-docs-pdf: ## Gera dist/arquitetura-e-operacao.pdf com pandoc (Docker)
+# O PDF é o resumo pedido no enunciado (diagrama, decisões, subir e destruir); o detalhe fica
+# nos documentos do repositório, citados no fim do resumo.
+docs-pdf: ## Gera dist/arquitetura-e-operacao.pdf (resumo) com pandoc (Docker)
 	mkdir -p dist
-	$(PANDOC) --resource-path=docs -o dist/arquitetura-e-operacao.pdf --toc -V geometry:margin=2cm -V lang=pt-BR --pdf-engine=xelatex \
-	  docs/ARCHITECTURE.md docs/runbook.md docs/slo.md docs/custo-finops.md docs/token-rotation.md docs/postmortem-simulado.md
+	$(PANDOC) --resource-path=docs -o dist/arquitetura-e-operacao.pdf -V geometry:margin=2cm -V lang=pt-BR --pdf-engine=xelatex \
+	  docs/arquitetura-e-operacao.md
 
 check: fmt-check validate contract lint test scan-iac docs-check ## Tudo que o CI roda, local
