@@ -191,9 +191,16 @@ O teste 4 mostra os números de série reais da conta de teste: em prints e evid
 | # | Requisição | Resposta |
 |---|---|---|
 | 1 | `GET /health` | `200`, corpo `{"status":"UP"}`, sem chamar o parceiro |
-| 2 | `GET /dispositivos` sem `X-API-Key` | `401`, `application/problem+json`: `{"type":"urn:casa-inteligente:problem:unauthorized","title":"Não autorizado","status":401,"detail":"Credencial ausente ou inválida."}` |
+| 2 | `GET /dispositivos` sem `X-API-Key` | `401` `unauthorized` (`problem+json`, corpo abaixo) |
 | 3 | `GET /dispositivos` com chave inválida | `401`, o mesmo corpo do teste 2 |
 | 4 | `GET /dispositivos` com a chave válida | `200`, o JSON do parceiro sem alteração (3 dispositivos da conta de teste), `Cache-Control: no-store`, em 2 a 2,5 s (quase todo o tempo é do parceiro) |
+
+Corpo do 401 (testes 2 e 3):
+
+```json
+{"type": "urn:casa-inteligente:problem:unauthorized", "title": "Não autorizado",
+ "status": 401, "detail": "Credencial ausente ou inválida."}
+```
 
 Toda resposta traz `X-Request-Id`, que liga a chamada à linha de log.
 
