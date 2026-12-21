@@ -10,7 +10,7 @@ Documentos relacionados: [runbook](runbook.md) · [SLO](slo.md) · [custo e FinO
 
 - A regra de negócio é mínima: o valor do case está em infraestrutura, segurança, CI/CD, observabilidade e clareza das decisões.
 - O token do parceiro é temporário, expira e **nunca** pode aparecer em código, imagem, repositório, pipeline, logs ou state.
-- O contrato da API do parceiro (cabeçalho, esquema, método, formato) não é conhecido: tudo é configuração e o JSON é repassado sem alteração ([open-questions.md](open-questions.md)).
+- O contrato da API do parceiro foi confirmado em 2026-12-18 (`POST` com corpo JSON de paginação, `Authorization: Bearer`, resposta `{"status", "data"}`), mas continua como configuração, e o JSON é repassado sem alteração, sem modelar campos ([open-questions.md](open-questions.md)).
 - Região padrão `us-east-1` (ADR 022, que substitui o ADR 003). Dois ambientes, `dev` (aplicado) e `prod` (validado, não aplicado), com os mesmos módulos (ADR 019), em duas camadas com state próprio: `foundation` (rede e cluster) e `workload` (aplicação) (ADR 023).
 
 ## Diagrama
@@ -186,10 +186,13 @@ A região (`us-east-1`) fica fixa nos workflows e em `infra/<camada>/environment
 | Smoke test verde e imagem usada | Resumo da execução do `terraform-deploy.yml` |
 | Rollback | Fazer um deploy com `/health` quebrado de propósito em um branch de teste e mostrar o resumo "Rollback executado" |
 | Achados no Security → Code scanning | Print da lista de alertas do Trivy |
+| Alarme disparando e voltando sozinho | Histórico do alarme e o log que o causou (em 2026-12-21: `secret-access-failure` com a API key vazia) |
+
+O que já foi capturado está em [`docs/evidence/`](evidence/README.md); o que falta, e por quê, na seção "Ainda sem evidência" de lá.
 
 ## Observabilidade
 
-- **Logs**: JSON com `timestamp`, `level`, `message`, `requestId`, `traceId`, `event`, `upstreamStatus`, `upstreamLatencyMs`; credenciais mascaradas. Retenção 14 dias (dev) e 30 (prod).
+- **Logs**: JSON com `timestamp`, `level`, `message`, `requestId`, `traceId`, `event`, `upstreamStatus`, `upstreamLatencyMs` e, nos eventos de segredo, `secret` (`partner-token` ou `api-key`); credenciais mascaradas. Retenção 14 dias (dev) e 30 (prod).
 - **Métricas**: nativas do ALB e do ECS, Container Insights, e 8 métricas dos metric filters (`infra/workload/modules/observability/metric-filters.json`), com padrões testados no CI contra logs reais (ADR 015).
 - **Alarmes** (SNS por e-mail; cada descrição tem link para o [runbook](runbook.md)): 5xx do ALB, p95 de latência, token expirado, circuit breaker aberto, falha ao ler segredo, tasks abaixo do desejado, hosts não saudáveis e burn rate do SLO em duas janelas.
 - **Dashboard** `casa-inteligente-<env>-slis` e **SLO** de 99,5% em 30 dias ([slo.md](slo.md)).

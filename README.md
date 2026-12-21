@@ -12,7 +12,7 @@ Serviço Java 21 / Spring Boot que expõe `GET /dispositivos` (lista de disposit
 | `infra/foundation` | Camada base, com state próprio: módulos `network` e `ecs-cluster`; `environments/{dev,prod}` |
 | `infra/workload` | Camada da aplicação, com state próprio, que lê o foundation: `ecr`, `secrets`, `waf`, `alb`, `ecs-service`, `observability`; `environments/{dev,prod}` (ADR 023) |
 | `.github/workflows` | `ci.yml`, `terraform-plan.yml`, `terraform-deploy.yml`, `terraform-destroy.yml`, `security-scan.yml`, `lint.yml` e os reutilizáveis `_terraform-validate.yml`, `_security-scan.yml` (mesmo modelo do `eks-terraform`) |
-| `docs/` | Arquitetura, ADRs, runbook, SLO, custo, troca do token, post-mortem simulado |
+| `docs/` | Resumo de arquitetura e operação (o PDF da entrega: `arquitetura-e-operacao.md`), arquitetura completa, ADRs, runbook, SLO, custo, troca do token, post-mortem simulado, evidências de execução real e registro de uso de IA |
 | `openspec/` | Especificações e histórico das mudanças |
 
 ## Rodar localmente
