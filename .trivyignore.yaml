@@ -2,17 +2,17 @@
 misconfigurations:
   - id: AWS-0053
     paths:
-      - "infra/modules/alb/main.tf"
+      - "infra/workload/modules/alb/main.tf"
     statement: "O ALB é público por definição: é a porta de entrada do serviço. As tasks ficam em subnets privadas."
   - id: AWS-0054
     paths:
-      - "infra/modules/alb/main.tf"
+      - "infra/workload/modules/alb/main.tf"
     statement: "Listener HTTP só existe sem certificate_arn (sem domínio). Com certificado, HTTP redireciona para HTTPS."
   - id: AWS-0104
     paths:
-      - "infra/modules/ecs-service/main.tf"
+      - "infra/workload/modules/ecs-service/main.tf"
     statement: "Saída das tasks limitada à porta 443; o destino é a API do parceiro e APIs da AWS, com IPs dinâmicos."
   - id: AWS-0095
     paths:
-      - "infra/modules/observability/main.tf"
+      - "infra/workload/modules/observability/main.tf"
     statement: "O CloudWatch não publica em tópico cifrado com a chave gerenciada aws/sns; mensagens de alarme não têm dado sensível. CMK dedicada custaria por mês."

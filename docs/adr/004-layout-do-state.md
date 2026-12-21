@@ -1,6 +1,6 @@
 # ADR 004: Layout do state do Terraform
 
-- Status: aceito
+- Status: aceito; layout atualizado pelo [ADR 023](023-camadas-foundation-e-workload.md)
 - Data: 2026-12-17
 
 ## Contexto

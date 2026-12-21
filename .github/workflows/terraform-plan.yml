@@ -1,8 +1,9 @@
 name: terraform-plan
 
-# Plan como retorno somente leitura:
+# Plan como retorno somente leitura, um por camada (foundation e workload, cada uma com o
+# próprio state):
 #   - automático em pull requests para a main, sempre contra o dev, publicado como
-#     comentário no PR para revisar a diferença antes do deploy;
+#     um comentário por camada no PR para revisar a diferença antes do deploy;
 #   - sob demanda via workflow_dispatch, escolhendo o ambiente.
 # O deploy é separado e manual (terraform-deploy.yml).
 on:
@@ -41,12 +42,19 @@ jobs:
   validate:
     uses: ./.github/workflows/_terraform-validate.yml
     with:
-      roots: '["infra/bootstrap", "infra/envs/dev", "infra/envs/prod"]'
+      roots: '["infra/bootstrap", "infra/foundation", "infra/workload"]'
 
   plan:
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        layer: [foundation, workload]
+    env:
+      LAYER: ${{ matrix.layer }}
+      ROOT: infra/${{ matrix.layer }}
     # PR de fork não recebe token OIDC; sem ele não há o que planejar.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -63,7 +71,7 @@ jobs:
           ENV="${INPUT_ENV:-dev}"
           {
             echo "ENV_NAME=$ENV"
-            echo "ROOT=infra/envs/$ENV"
+            echo "VAR_FILE=environments/$ENV/terraform.tfvars"
             echo "NAME_PREFIX=casa-inteligente-$ENV"
           } >> "$GITHUB_ENV"
 
@@ -91,11 +99,31 @@ jobs:
       - name: terraform init
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
-        run: terraform -chdir="$ROOT" init -input=false -backend-config=backend.hcl -backend-config="bucket=${TF_STATE_BUCKET}"
+        run: terraform -chdir="$ROOT" init -input=false -backend-config="environments/${ENV_NAME}/backend.hcl" -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      # O workload lê as saídas do foundation pelo state. Sem foundation aplicado no ambiente
+      # (primeiro deploy, ou depois de um destroy), não há o que planejar no workload.
+      - name: Foundation aplicado?
+        id: foundation
+        if: matrix.layer == 'workload'
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          n=$(aws s3 cp "s3://${TF_STATE_BUCKET}/foundation/${ENV_NAME}/terraform.tfstate" - 2>/dev/null \
+                | jq '.outputs | length' 2>/dev/null || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Foundation de ${ENV_NAME} sem saídas no state (não aplicado); plan do workload pulado."
+            echo "Plan do workload pulado: a camada foundation de ${ENV_NAME} não está aplicada." > /tmp/plan_output.txt
+          fi
 
       # O plan usa a imagem que já está rodando no ambiente, para mostrar só a diferença
       # de infraestrutura. Sem service ainda (primeiro deploy), usa o SHA do commit.
       - name: Tag da imagem em execução
+        if: matrix.layer == 'workload' && steps.foundation.outputs.ready == 'true'
         run: |
           set -euo pipefail
           td=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
@@ -111,12 +139,17 @@ jobs:
 
       - name: terraform plan
         id: plan
+        if: matrix.layer == 'foundation' || steps.foundation.outputs.ready == 'true'
+        env:
+          TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
         run: |
           set +e
+          extra=()
+          if [ "$LAYER" = "workload" ]; then extra=(-var "image_tag=${IMAGE_TAG}"); fi
           # -lock=false: o plan não muda nada, então plans concorrentes não fazem mal, e a
           # role somente leitura não precisa gravar o .tflock. O deploy continua travando.
           terraform -chdir="$ROOT" plan -no-color -input=false -lock=false \
-            -var "image_tag=${IMAGE_TAG}" > /tmp/plan_output.txt 2>&1
+            -var-file="$VAR_FILE" "${extra[@]}" > /tmp/plan_output.txt 2>&1
           echo "exitcode=$?" >> "$GITHUB_OUTPUT"
 
       - name: Comentário com o plan (atualiza o mesmo comentário)
@@ -128,17 +161,19 @@ jobs:
           script: |
             const fs = require('fs');
             const env = process.env.ENV_NAME;
-            const tag = `<!-- tf-plan-bot-${env} -->`;
+            const layer = process.env.LAYER;
+            const tag = `<!-- tf-plan-bot-${env}-${layer} -->`;
             let plan = fs.readFileSync('/tmp/plan_output.txt', 'utf8');
             // O comentário é público: tira o ID da conta dos ARNs do plan.
             const account = process.env.AWS_ACCOUNT_ID;
             if (account) plan = plan.split(account).join('<ID_DA_CONTA>');
-            const status = process.env.PLAN_EXITCODE === '0' ? '✅' : '❌';
+            const code = process.env.PLAN_EXITCODE;
+            const status = code === '0' ? '✅' : (code === '' ? '⏭️' : '❌');
             const summary = (plan.match(/^Plan: .*$/m) || plan.match(/^No changes\..*$/m) || ['(sem resumo)'])[0];
             if (plan.length > 60000) plan = plan.slice(0, 60000) + '\n... (truncado; o plan completo está no log do job)';
             const body = [
               tag,
-              `## ${status} Terraform Plan — \`${env}\``,
+              `## ${status} Terraform Plan — \`${layer}\` · \`${env}\``,
               '',
               `**${summary}** · commit \`${context.sha.substring(0, 7)}\` · [execução](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
               '',
@@ -165,7 +200,7 @@ jobs:
         run: cat /tmp/plan_output.txt
 
       - name: Falhar se o plan deu erro
-        if: steps.plan.outputs.exitcode != '0'
+        if: steps.plan.outcome == 'success' && steps.plan.outputs.exitcode != '0'
         run: |
           echo "terraform plan falhou:" >&2
           cat /tmp/plan_output.txt >&2
@@ -198,13 +233,25 @@ jobs:
         with:
           api-key: ${{ secrets.INFRACOST_API_KEY }}
 
+      # As duas camadas do dev somadas. O state_bucket é fictício: o Infracost lê o HCL e
+      # não precisa do state do foundation.
       - name: Custo da base
         if: env.INFRACOST_API_KEY != ''
         env:
           IMAGE_TAG: ${{ github.event.pull_request.base.sha }}
         run: |
-          infracost breakdown --path infra/envs/dev --terraform-var-file terraform.tfvars \
-            --terraform-var "image_tag=${IMAGE_TAG}" --format json --out-file /tmp/infracost-base.json
+          cat > /tmp/infracost.yml <<YAML
+          version: 0.1
+          projects:
+            - path: infra/foundation
+              terraform_var_files: [environments/dev/terraform.tfvars]
+            - path: infra/workload
+              terraform_var_files: [environments/dev/terraform.tfvars]
+              terraform_vars:
+                image_tag: "${IMAGE_TAG}"
+                state_bucket: "infracost"
+          YAML
+          infracost breakdown --config-file /tmp/infracost.yml --format json --out-file /tmp/infracost-base.json
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.INFRACOST_API_KEY != ''
@@ -219,8 +266,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          infracost diff --path infra/envs/dev --terraform-var-file terraform.tfvars \
-            --terraform-var "image_tag=${IMAGE_TAG}" --compare-to /tmp/infracost-base.json \
+          infracost diff --config-file /tmp/infracost.yml --compare-to /tmp/infracost-base.json \
             --format json --out-file /tmp/infracost.json
           infracost comment github --path /tmp/infracost.json --repo "$REPO" \
             --github-token "$GITHUB_TOKEN" --pull-request "$PR_NUMBER" --behavior update

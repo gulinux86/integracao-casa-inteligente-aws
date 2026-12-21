@@ -9,7 +9,7 @@ Os alarmes precisam de métricas da aplicação (falhas do parceiro, 401 do parc
 
 ## Decisão
 
-Metric filters do CloudWatch Logs sobre os logs JSON (`infra/modules/observability/metric-filters.json`), no namespace `CasaInteligente/<env>`. Os mesmos padrões são testados no CI contra as linhas de log que os testes de integração com WireMock produzem (`scripts/check_metric_filters.py`).
+Metric filters do CloudWatch Logs sobre os logs JSON (`infra/workload/modules/observability/metric-filters.json`), no namespace `CasaInteligente/<env>`. Os mesmos padrões são testados no CI contra as linhas de log que os testes de integração com WireMock produzem (`scripts/check_metric_filters.py`).
 
 ## Alternativas consideradas
 

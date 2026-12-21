@@ -1,6 +1,6 @@
 # Módulo `ecs-service`
 
-Cluster ECS, task definition Fargate e service atrás do ALB, com autoscaling e duas roles IAM separadas.
+Task definition Fargate e service atrás do ALB, com autoscaling e duas roles IAM separadas. O cluster vem da camada `foundation` (módulo `ecs-cluster`), pelas entradas `cluster_arn` e `cluster_name`.
 
 - **Task definition**: `readonlyRootFilesystem = true`, volume efêmero só em `/tmp`, usuário `65532`, `privileged = false`, todas as capabilities do Linux removidas, `initProcessEnabled`, log driver `awslogs` em modo `non-blocking` para um log group com retenção, `runtime_platform` com `cpu_architecture` variável. A imagem é passada por tag imutável (SHA do git) ou digest; `latest` é recusada por validação.
 - **Service**: subnets privadas em 2 AZs, sem IP público, circuit breaker de deployment com rollback, `health_check_grace_period_seconds`, rebalanceamento entre AZs, `wait_for_steady_state` (o `apply` falha se o rollout falhar), `enable_execute_command = false`.

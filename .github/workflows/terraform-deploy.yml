@@ -1,7 +1,8 @@
 name: terraform-deploy
 
-# Deploy manual e controlado: o ambiente é escolhido na hora de rodar. Nada é aplicado
-# automaticamente no merge. Cada ambiente é um GitHub Environment (dev, prod) com política
+# Deploy manual e controlado: o ambiente e a camada são escolhidos na hora de rodar. Nada
+# é aplicado automaticamente no merge. Com layer=both, o foundation (rede e cluster) é
+# aplicado antes do workload (aplicação), que lê as saídas dele pelo state. Cada ambiente é um GitHub Environment (dev, prod) com política
 # de branch "só main"; o prod também exige aprovação. O apply usa sempre um plan salvo.
 on:
   workflow_dispatch:
@@ -11,6 +12,12 @@ on:
         required: true
         type: choice
         options: [dev, prod]
+      layer:
+        description: "Camada a aplicar (both = foundation e depois workload)"
+        required: true
+        default: both
+        type: choice
+        options: [foundation, workload, both]
       image_tag:
         description: "SHA do git de uma imagem já publicada no ECR do ambiente. Vazio = build e push do commit atual."
         required: false
@@ -43,7 +50,7 @@ jobs:
   validate:
     uses: ./.github/workflows/_terraform-validate.yml
     with:
-      roots: '["infra/envs/dev", "infra/envs/prod"]'
+      roots: '["infra/foundation", "infra/workload"]'
 
   # Gate 3: trivy config e checkov, o mesmo workflow do pull request. Sem SARIF: o
   # resultado do code scanning pertence a um PR, e um deploy não é um.
@@ -67,7 +74,11 @@ jobs:
       cancel-in-progress: false
     env:
       ENVIRONMENT: ${{ github.event.inputs.environment }}
-      ROOT: infra/envs/${{ github.event.inputs.environment }}
+      LAYER: ${{ github.event.inputs.layer }}
+      FOUNDATION_ROOT: infra/foundation
+      ROOT: infra/workload
+      VAR_FILE: environments/${{ github.event.inputs.environment }}/terraform.tfvars
+      BACKEND_CONFIG: environments/${{ github.event.inputs.environment }}/backend.hcl
       NAME_PREFIX: casa-inteligente-${{ github.event.inputs.environment }}
       INPUT_IMAGE_TAG: ${{ github.event.inputs.image_tag }}
     steps:
@@ -95,15 +106,53 @@ jobs:
           echo "::add-mask::${account}"
           echo "AWS_ACCOUNT_ID=${account}" >> "$GITHUB_ENV"
 
+      - name: Camadas a aplicar
+        run: |
+          case "$LAYER" in
+            foundation) f=true;  w=false ;;
+            workload)   f=false; w=true ;;
+            *)          f=true;  w=true ;;
+          esac
+          { echo "DO_FOUNDATION=$f"; echo "DO_WORKLOAD=$w"; } >> "$GITHUB_ENV"
+
+      # ---------------- Camada foundation: rede e cluster ECS ----------------
       # O bucket vem de um secret: o nome inclui o ID da conta e o repositório é público.
-      - name: terraform init
+      - name: terraform init (foundation)
+        if: env.DO_FOUNDATION == 'true'
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
-        run: terraform -chdir="$ROOT" init -input=false -backend-config=backend.hcl -backend-config="bucket=${TF_STATE_BUCKET}"
+        run: terraform -chdir="$FOUNDATION_ROOT" init -input=false -backend-config="$BACKEND_CONFIG" -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      - name: terraform plan (foundation)
+        if: env.DO_FOUNDATION == 'true'
+        run: |
+          set -euo pipefail
+          terraform -chdir="$FOUNDATION_ROOT" plan -input=false -no-color -lock-timeout=120s \
+            -var-file="$VAR_FILE" -out=tfplan | tee /tmp/plan-foundation.txt
+          {
+            echo "### terraform plan foundation (${ENVIRONMENT})"
+            echo ""
+            echo "- $(grep -E '^(Plan:|No changes)' /tmp/plan-foundation.txt || echo 'sem resumo')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: terraform apply (foundation, plan salvo)
+        if: env.DO_FOUNDATION == 'true'
+        run: terraform -chdir="$FOUNDATION_ROOT" apply -input=false -no-color -lock-timeout=120s -auto-approve tfplan
+
+      # ---------------- Camada workload: aplicação ----------------
+      - name: terraform init (workload)
+        if: env.DO_WORKLOAD == 'true'
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: |
+          terraform -chdir="$ROOT" init -input=false -backend-config="$BACKEND_CONFIG" -backend-config="bucket=${TF_STATE_BUCKET}"
+          # O workload lê o state do foundation no mesmo bucket.
+          echo "TF_VAR_state_bucket=${TF_STATE_BUCKET}" >> "$GITHUB_ENV"
 
       # Primeiro deploy de um ambiente: o repositório ECR precisa existir antes do push da
       # imagem. Mesmo fluxo de plan salvo, restrito ao módulo do ECR.
       - name: Garantir o repositório ECR
+        if: env.DO_WORKLOAD == 'true'
         run: |
           set -euo pipefail
           if aws ecr describe-repositories --repository-names "${NAME_PREFIX}-service" >/dev/null 2>&1; then
@@ -111,14 +160,16 @@ jobs:
             exit 0
           fi
           echo "::notice::Primeiro deploy de ${ENVIRONMENT}: criando o repositório ECR."
-          terraform -chdir="$ROOT" plan -input=false -target=module.ecr -var "image_tag=${GITHUB_SHA}" -out=ecr.tfplan
+          terraform -chdir="$ROOT" plan -input=false -target=module.ecr -var-file="$VAR_FILE" -var "image_tag=${GITHUB_SHA}" -out=ecr.tfplan
           terraform -chdir="$ROOT" apply -input=false -auto-approve ecr.tfplan
 
       - id: ecr
+        if: env.DO_WORKLOAD == 'true'
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
 
       - name: Resolver a imagem
         id: image
+        if: env.DO_WORKLOAD == 'true'
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
@@ -158,6 +209,7 @@ jobs:
 
       - name: Guardar a task definition em execução (alvo do rollback)
         id: previous
+        if: env.DO_WORKLOAD == 'true'
         run: |
           # shellcheck disable=SC2016 # backticks são literais JMESPath do --query
           td=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
@@ -167,25 +219,28 @@ jobs:
           echo "Task definition anterior: ${td:-nenhuma (primeiro deploy)}"
 
       # plan -out e depois apply do plan salvo: nunca re-planejar na hora do apply.
-      - name: terraform plan
+      - name: terraform plan (workload)
+        if: env.DO_WORKLOAD == 'true'
         env:
           IMAGE_TAG: ${{ steps.image.outputs.tag }}
         run: |
           set -euo pipefail
           terraform -chdir="$ROOT" plan -input=false -no-color -lock-timeout=120s \
-            -var "image_tag=${IMAGE_TAG}" -out=tfplan | tee /tmp/plan.txt
+            -var-file="$VAR_FILE" -var "image_tag=${IMAGE_TAG}" -out=tfplan | tee /tmp/plan.txt
           {
-            echo "### terraform plan (${ENVIRONMENT})"
+            echo "### terraform plan workload (${ENVIRONMENT})"
             echo ""
             echo "- Imagem: \`${IMAGE_TAG}\`"
             echo "- $(grep -E '^(Plan:|No changes)' /tmp/plan.txt || echo 'sem resumo')"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: terraform apply (plan salvo)
+      - name: terraform apply (workload, plan salvo)
+        if: env.DO_WORKLOAD == 'true'
         run: terraform -chdir="$ROOT" apply -input=false -no-color -lock-timeout=120s -auto-approve tfplan
 
       - name: Smoke test
         id: smoke
+        if: env.DO_WORKLOAD == 'true'
         run: |
           set -euo pipefail
           url=$(terraform -chdir="$ROOT" output -raw service_url)

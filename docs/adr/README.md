@@ -26,3 +26,4 @@ Formato: contexto, decisão, alternativas consideradas, consequências. Status p
 | [020](020-idioma.md) | Documentação em português, código em inglês | aceito |
 | [021](021-pipeline-modelo-eks-terraform.md) | Pipeline no modelo do `eks-terraform`: deploy manual por ambiente | aceito |
 | [022](022-regiao-us-east-1.md) | Região padrão `us-east-1` | aceito |
+| [023](023-camadas-foundation-e-workload.md) | Camadas `foundation` e `workload`, cada uma com o próprio state | aceito |

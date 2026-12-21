@@ -1,28 +1,37 @@
+# Camada workload: o que muda a cada deploy da aplicação. Lê a rede e o cluster da camada
+# foundation pelo state dela (só leitura) e nunca altera esses recursos.
+data "terraform_remote_state" "foundation" {
+  backend = "s3"
+  config = {
+    bucket = var.state_bucket
+    key    = "foundation/${var.environment}/terraform.tfstate"
+    region = var.region
+  }
+
+  lifecycle {
+    # Reprova o plan, com mensagem clara, se o foundation do ambiente ainda não foi
+    # aplicado (state sem saídas) ou se o state lido é de outro ambiente.
+    postcondition {
+      condition     = try(self.outputs.environment, "") == var.environment
+      error_message = "O state da camada foundation de ${var.environment} não existe ou é de outro ambiente. Aplique a camada foundation antes."
+    }
+  }
+}
+
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 locals {
+  foundation = data.terraform_remote_state.foundation.outputs
+
   name_prefix      = "${var.project}-${var.environment}"
   log_group_prefix = "/${var.project}/${var.environment}"
   # Criado pelo bootstrap; toda role deste ambiente precisa dele (a role de deploy exige).
   permissions_boundary_arn = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project}-workload-boundary"
 }
 
-module "network" {
-  source = "../../modules/network"
-
-  name_prefix              = local.name_prefix
-  log_group_prefix         = local.log_group_prefix
-  vpc_cidr                 = var.vpc_cidr
-  az_count                 = 2
-  nat_gateway_count        = var.nat_gateway_count
-  flow_logs_retention_days = var.log_retention_days
-  flow_logs_traffic_type   = var.flow_logs_traffic_type
-  permissions_boundary_arn = local.permissions_boundary_arn
-}
-
 module "ecr" {
-  source = "../../modules/ecr"
+  source = "./modules/ecr"
 
   name_prefix      = local.name_prefix
   keep_last_images = var.ecr_keep_last_images
@@ -30,7 +39,7 @@ module "ecr" {
 }
 
 module "secrets" {
-  source = "../../modules/secrets"
+  source = "./modules/secrets"
 
   name_prefix              = local.name_prefix
   use_customer_managed_kms = var.use_customer_managed_kms
@@ -39,7 +48,7 @@ module "secrets" {
 }
 
 module "waf" {
-  source = "../../modules/waf"
+  source = "./modules/waf"
   count  = var.enable_waf ? 1 : 0
 
   name_prefix         = local.name_prefix
@@ -49,28 +58,30 @@ module "waf" {
 }
 
 module "alb" {
-  source = "../../modules/alb"
+  source = "./modules/alb"
 
   name_prefix         = local.name_prefix
-  vpc_id              = module.network.vpc_id
-  public_subnet_ids   = module.network.public_subnet_ids
+  vpc_id              = local.foundation.vpc_id
+  public_subnet_ids   = local.foundation.public_subnet_ids
   certificate_arn     = var.certificate_arn
   enable_access_logs  = var.enable_alb_access_logs
   deletion_protection = var.alb_deletion_protection
 }
 
 module "ecs_service" {
-  source = "../../modules/ecs-service"
+  source = "./modules/ecs-service"
 
   name_prefix             = local.name_prefix
   log_group_name          = "${local.log_group_prefix}/service"
   log_retention_days      = var.log_retention_days
-  vpc_id                  = module.network.vpc_id
-  private_subnet_ids      = module.network.private_subnet_ids
+  vpc_id                  = local.foundation.vpc_id
+  private_subnet_ids      = local.foundation.private_subnet_ids
   alb_security_group_id   = module.alb.security_group_id
   target_group_arn        = module.alb.target_group_arn
   alb_arn_suffix          = module.alb.alb_arn_suffix
   target_group_arn_suffix = module.alb.target_group_arn_suffix
+  cluster_arn             = local.foundation.ecs_cluster_arn
+  cluster_name            = local.foundation.ecs_cluster_name
 
   container_image    = "${module.ecr.repository_url}:${var.image_tag}"
   ecr_repository_arn = module.ecr.repository_arn
@@ -80,7 +91,6 @@ module "ecs_service" {
   desired_count      = var.desired_count
   min_capacity       = var.min_capacity
   max_capacity       = var.max_capacity
-  container_insights = var.container_insights
 
   secret_arn               = module.secrets.secret_arn
   api_key_secret_arn       = module.secrets.api_key_secret_arn
@@ -97,7 +107,7 @@ module "ecs_service" {
 }
 
 module "observability" {
-  source = "../../modules/observability"
+  source = "./modules/observability"
 
   name_prefix             = local.name_prefix
   environment             = var.environment

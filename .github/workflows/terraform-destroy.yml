@@ -4,6 +4,10 @@ name: terraform-destroy
 # GitHub Environment `prod`. Mesmo modelo do terraform-deploy.yml: job único preso ao
 # environment, role de deploy por OIDC, plan -destroy salvo e apply desse plan.
 #
+# Com layer=both, o workload (aplicação) é destruído antes do foundation (rede e cluster),
+# o inverso do deploy. Destruir só o foundation é recusado enquanto o workload do mesmo
+# ambiente ainda tiver recursos no state.
+#
 # Não toca no bootstrap (bucket de state e roles), que continua necessário para o próximo
 # deploy. A destruição completa, bootstrap incluído, está em docs/ARCHITECTURE.md.
 on:
@@ -14,6 +18,12 @@ on:
         required: true
         type: choice
         options: [dev, prod]
+      layer:
+        description: "Camada a destruir (both = workload e depois foundation)"
+        required: true
+        default: both
+        type: choice
+        options: [foundation, workload, both]
       confirm:
         description: "Digite o nome do ambiente (dev/prod) para confirmar"
         required: true
@@ -39,7 +49,11 @@ jobs:
     env:
       ENVIRONMENT: ${{ github.event.inputs.environment }}
       CONFIRM: ${{ github.event.inputs.confirm }}
-      ROOT: infra/envs/${{ github.event.inputs.environment }}
+      LAYER: ${{ github.event.inputs.layer }}
+      FOUNDATION_ROOT: infra/foundation
+      ROOT: infra/workload
+      VAR_FILE: environments/${{ github.event.inputs.environment }}/terraform.tfvars
+      BACKEND_CONFIG: environments/${{ github.event.inputs.environment }}/backend.hcl
       NAME_PREFIX: casa-inteligente-${{ github.event.inputs.environment }}
       # O prod protege o ALB e o ECR contra exclusão; o destroy desliga as duas proteções
       # antes (no dev elas já estão desligadas e o passo não muda nada).
@@ -51,6 +65,12 @@ jobs:
             echo "::error::Confirmação '${CONFIRM}' diferente do ambiente '${ENVIRONMENT}'. Nada foi feito."
             exit 1
           fi
+          case "$LAYER" in
+            foundation) f=true;  w=false ;;
+            workload)   f=false; w=true ;;
+            *)          f=true;  w=true ;;
+          esac
+          { echo "DO_FOUNDATION=$f"; echo "DO_WORKLOAD=$w"; } >> "$GITHUB_ENV"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,14 +94,19 @@ jobs:
           echo "::add-mask::${account}"
           echo "AWS_ACCOUNT_ID=${account}" >> "$GITHUB_ENV"
 
-      - name: terraform init
+      # ---------------- Camada workload: destruída primeiro ----------------
+      - name: terraform init (workload)
+        if: env.DO_WORKLOAD == 'true'
         env:
           TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
-        run: terraform -chdir="$ROOT" init -input=false -backend-config=backend.hcl -backend-config="bucket=${TF_STATE_BUCKET}"
+        run: |
+          terraform -chdir="$ROOT" init -input=false -backend-config="$BACKEND_CONFIG" -backend-config="bucket=${TF_STATE_BUCKET}"
+          echo "TF_VAR_state_bucket=${TF_STATE_BUCKET}" >> "$GITHUB_ENV"
 
       # image_tag é obrigatório na configuração; no destroy só precisa ser um SHA válido.
       # Usa a tag em execução para o plan não mostrar mudança falsa na task definition.
       - name: Tag da imagem em execução
+        if: env.DO_WORKLOAD == 'true'
         run: |
           set -euo pipefail
           td=$(aws ecs describe-services --cluster "${NAME_PREFIX}-cluster" --services "${NAME_PREFIX}-service" \
@@ -95,6 +120,7 @@ jobs:
           echo "IMAGE_TAG=${tag:-$GITHUB_SHA}" >> "$GITHUB_ENV"
 
       - name: Desligar as proteções contra exclusão (ALB e ECR)
+        if: env.DO_WORKLOAD == 'true'
         run: |
           set -euo pipefail
           # Mira só os recursos protegidos que ainda existem no state. Mirar o módulo inteiro
@@ -111,7 +137,7 @@ jobs:
           fi
           # shellcheck disable=SC2086 # UNPROTECT_VARS são argumentos separados de propósito
           terraform -chdir="$ROOT" plan -input=false -no-color -lock-timeout=120s \
-            "${targets[@]}" $UNPROTECT_VARS -var "image_tag=${IMAGE_TAG}" -out=unprotect.tfplan | tee /tmp/unprotect.txt
+            "${targets[@]}" -var-file="$VAR_FILE" $UNPROTECT_VARS -var "image_tag=${IMAGE_TAG}" -out=unprotect.tfplan | tee /tmp/unprotect.txt
           # Este passo só pode alterar; criar qualquer coisa aqui é sinal de state inconsistente.
           if ! grep -qE '^(Plan: 0 to add|No changes)' /tmp/unprotect.txt; then
             echo "::error::O plan de desproteção criaria recursos; abortado sem aplicar."
@@ -120,20 +146,60 @@ jobs:
           terraform -chdir="$ROOT" apply -input=false -no-color -lock-timeout=120s unprotect.tfplan
 
       # plan -destroy -out e depois apply do plan salvo, como no deploy.
-      - name: terraform plan -destroy
+      - name: terraform plan -destroy (workload)
+        if: env.DO_WORKLOAD == 'true'
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086 # UNPROTECT_VARS são argumentos separados de propósito
           terraform -chdir="$ROOT" plan -destroy -input=false -no-color -lock-timeout=120s \
-            $UNPROTECT_VARS -var "image_tag=${IMAGE_TAG}" -out=destroy.tfplan | tee /tmp/destroy.txt
+            -var-file="$VAR_FILE" $UNPROTECT_VARS -var "image_tag=${IMAGE_TAG}" -out=destroy.tfplan | tee /tmp/destroy.txt
           {
-            echo "### terraform destroy (${ENVIRONMENT})"
+            echo "### terraform destroy workload (${ENVIRONMENT})"
             echo ""
             echo "- $(grep -E '^(Plan:|No changes)' /tmp/destroy.txt || echo 'sem resumo')"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: terraform apply (plan de destroy salvo)
+      - name: terraform apply (workload, plan de destroy salvo)
+        if: env.DO_WORKLOAD == 'true'
         run: terraform -chdir="$ROOT" apply -input=false -no-color -lock-timeout=120s destroy.tfplan
+
+      # ---------------- Camada foundation: destruída por último ----------------
+      # Apagar a rede com a aplicação ainda de pé deixaria o workload órfão (ALB e tasks sem
+      # VPC) e o state dele inconsistente.
+      - name: Conferir que o workload está vazio
+        if: env.DO_FOUNDATION == 'true'
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          n=$(aws s3 cp "s3://${TF_STATE_BUCKET}/workload/${ENVIRONMENT}/terraform.tfstate" - 2>/dev/null \
+                | jq '[.resources[]? | select(.mode == "managed")] | length' 2>/dev/null || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "::error::O workload de ${ENVIRONMENT} ainda tem ${n} recursos no state. Destrua o workload antes (layer=workload ou both)."
+            exit 1
+          fi
+
+      - name: terraform init (foundation)
+        if: env.DO_FOUNDATION == 'true'
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: terraform -chdir="$FOUNDATION_ROOT" init -input=false -backend-config="$BACKEND_CONFIG" -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      - name: terraform plan -destroy (foundation)
+        if: env.DO_FOUNDATION == 'true'
+        run: |
+          set -euo pipefail
+          terraform -chdir="$FOUNDATION_ROOT" plan -destroy -input=false -no-color -lock-timeout=120s \
+            -var-file="$VAR_FILE" -out=destroy.tfplan | tee /tmp/destroy-foundation.txt
+          {
+            echo "### terraform destroy foundation (${ENVIRONMENT})"
+            echo ""
+            echo "- $(grep -E '^(Plan:|No changes)' /tmp/destroy-foundation.txt || echo 'sem resumo')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: terraform apply (foundation, plan de destroy salvo)
+        if: env.DO_FOUNDATION == 'true'
+        run: terraform -chdir="$FOUNDATION_ROOT" apply -input=false -no-color -lock-timeout=120s destroy.tfplan
 
       - name: Conferir o que sobrou com a tag do projeto
         run: |

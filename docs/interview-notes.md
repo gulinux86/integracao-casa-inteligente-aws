@@ -6,7 +6,7 @@
 |---|---|---|
 | 0–2 | Problema e prioridades: proxy simples, nota vem de plataforma; Nível 1 e 2 completos, Nível 3 com WAF/API key e ADRs para o resto | `README.md`, tabela "O que foi construído" em `ARCHITECTURE.md` |
 | 2–5 | Arquitetura: ALB → Fargate privado em 2 AZs → NAT → parceiro; por que Fargate e não EKS | diagrama, ADR 002 |
-| 5–8 | Segredo de ponta a ponta: sem versão no Terraform, `put-secret-value` via stdin, task role com ARN exato, cache + releitura após 401, troca sem deploy | `modules/secrets/main.tf`, `SecretsManagerTokenProvider`, `token-rotation.md` |
+| 5–8 | Segredo de ponta a ponta: sem versão no Terraform, `put-secret-value` via stdin, task role com ARN exato, cache + releitura após 401, troca sem deploy | `infra/workload/modules/secrets/main.tf`, `SecretsManagerTokenProvider`, `token-rotation.md` |
 | 8–11 | IaC: módulos, envs, state com `use_lockfile`, bootstrap, permissions boundary, tags | `infra/`, ADRs 004 e 007 |
 | 11–14 | CI/CD: PR com plan comentado (role só leitura), deploy manual por ambiente (modelo do `eks-terraform`), aprovação no prod, plan salvo, smoke test e rollback | `.github/workflows/`, ADR 012 |
 | 14–17 | Observabilidade: logs JSON → metric filters testados no CI → alarmes com runbook → dashboard e SLO com burn rate | `metric-filters.json`, `check_metric_filters.py`, `slo.md` |

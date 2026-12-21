@@ -55,7 +55,7 @@ Burn rate é a velocidade de consumo do budget: 1x consome o budget exatamente e
 | `casa-inteligente-<env>-slo-burn-slow` | 6x | 6 h **e** 30 min | 3% | 5% em 6 h | Ticket no mesmo dia |
 | (próximo passo) | 1x | 3 dias | 0,5% | 10% em 3 dias | Revisão semanal |
 
-Implementação (`infra/modules/observability/alarms.tf`): quatro alarmes de metric math (`IF(requests >= 20, 100 * errors / requests, 0)`) com período igual à janela, combinados em dois **alarmes compostos** (`ALARM(longa) AND ALARM(curta)`) que notificam o SNS. O mínimo de 20 requisições evita alarme com tráfego quase zero (uma falha em 3 requisições seria 33%).
+Implementação (`infra/workload/modules/observability/alarms.tf`): quatro alarmes de metric math (`IF(requests >= 20, 100 * errors / requests, 0)`) com período igual à janela, combinados em dois **alarmes compostos** (`ALARM(longa) AND ALARM(curta)`) que notificam o SNS. O mínimo de 20 requisições evita alarme com tráfego quase zero (uma falha em 3 requisições seria 33%).
 
 Limitação conhecida: um alarme com período de 1 h ou 6 h avalia janelas fechadas do CloudWatch, não uma janela deslizante perfeita. Para o volume deste serviço a aproximação é aceitável; uma solução exata usaria CloudWatch Application Signals (SLOs gerenciados) ou um coletor externo.
 

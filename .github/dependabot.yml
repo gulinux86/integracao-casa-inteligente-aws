@@ -31,8 +31,8 @@ updates:
   - package-ecosystem: terraform
     directories:
       - /infra/bootstrap
-      - /infra/envs/dev
-      - /infra/envs/prod
+      - /infra/foundation
+      - /infra/workload
     schedule:
       interval: weekly
     commit-message:

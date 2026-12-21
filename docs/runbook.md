@@ -10,7 +10,11 @@ ENV=dev                                   # ou prod
 P=casa-inteligente-$ENV
 CLUSTER=$P-cluster; SERVICE=$P-service
 LOG=/casa-inteligente/$ENV/service
-URL=$(terraform -chdir=infra/envs/$ENV output -raw service_url)
+# Cada camada do Terraform tem o próprio state (ADR 023); o workload tem as saídas da aplicação.
+BUCKET=$(terraform -chdir=infra/bootstrap output -raw state_bucket_name)
+terraform -chdir=infra/workload init -reconfigure \
+  -backend-config=environments/$ENV/backend.hcl -backend-config="bucket=$BUCKET" >/dev/null
+URL=$(terraform -chdir=infra/workload output -raw service_url)
 ```
 
 - Dashboard: CloudWatch → Dashboards → `casa-inteligente-<env>-slis`.
@@ -38,7 +42,7 @@ fields @timestamp, event, upstreamStatus, requestId
 Esperado no incidente: pares `upstream_token_refresh` → `upstream_unauthorized` com `upstreamStatus` 401 (ou 403).
 
 ```bash
-SECRET_ID=$(terraform -chdir=infra/envs/$ENV output -raw partner_token_secret_arn)
+SECRET_ID=$(terraform -chdir=infra/workload output -raw partner_token_secret_arn)
 aws secretsmanager describe-secret --secret-id "$SECRET_ID" --query '{alterado: LastChangedDate, versoes: VersionIdsToStages}'
 ```
 
@@ -90,7 +94,7 @@ aws ec2 describe-nat-gateways --filter Name=tag:project,Values=casa-inteligente 
 **Mitigação**:
 - Problema no parceiro: nada a fazer do nosso lado além de não piorar. O circuit breaker já corta a carga (30 s aberto, depois 3 chamadas de teste). **Não** aumente retries nem timeouts durante o incidente (amplifica a carga no parceiro).
 - Se for lentidão consistente e aceitável (p95 do parceiro entre 4 e 5 s): avaliar `UPSTREAM_READ_TIMEOUT` maior via PR (muda a task definition; deploy normal).
-- Se o NAT estiver `failed`/`deleted`: `terraform -chdir=infra/envs/$ENV apply` recria; no dev há um NAT só (ADR 008).
+- Se o NAT estiver `failed`/`deleted`: o `terraform-deploy` com `layer: foundation` recria (o NAT é da camada foundation, ADR 023); no dev há um NAT só (ADR 008).
 
 **Escalonamento**: abrir chamado com o parceiro com horário de início, taxa de erro e exemplos de `requestId`. Se um único incidente consumir mais de 20% do error budget, post-mortem ([slo.md](slo.md)).
 
@@ -189,7 +193,7 @@ fields @timestamp, event, errorType, message
 TASK_ROLE=$P-task
 aws iam get-role-policy --role-name $TASK_ROLE --policy-name read-partner-token --query 'PolicyDocument'
 aws iam get-role --role-name $TASK_ROLE --query 'Role.PermissionsBoundary'
-aws secretsmanager describe-secret --secret-id "$(terraform -chdir=infra/envs/$ENV output -raw partner_token_secret_arn)" \
+aws secretsmanager describe-secret --secret-id "$(terraform -chdir=infra/workload output -raw partner_token_secret_arn)" \
   --query '{arn: ARN, kms: KmsKeyId, apagado: DeletedDate}'
 ```
 
@@ -202,7 +206,7 @@ aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,Attribut
 
 Causas comuns: ARN do segredo mudou (segredo recriado) e a política aponta para o antigo; segredo marcado para exclusão (`DeletedDate`); CMK desabilitada ou agendada para exclusão; o permissions boundary não inclui a ação.
 
-**Mitigação**: `terraform -chdir=infra/envs/$ENV plan` mostra a diferença na política; aplicar pelo pipeline. Segredo agendado para exclusão: `aws secretsmanager restore-secret --secret-id <arn>`. CMK: `aws kms enable-key` ou `cancel-key-deletion`.
+**Mitigação**: o `terraform-plan` (workflow, camada workload) mostra a diferença na política; aplicar pelo pipeline com `layer: workload`. Segredo agendado para exclusão: `aws secretsmanager restore-secret --secret-id <arn>`. CMK: `aws kms enable-key` ou `cancel-key-deletion`.
 
 **Escalonamento**: dono da conta AWS se a causa for política fora do projeto (SCP, boundary alterado manualmente).
 

@@ -18,7 +18,7 @@ O `.gitignore` DEVE (SHALL) ignorar `*.tfstate*`, `.terraform/`, `.env`, `*.auto
 - **THEN** `git check-ignore infra/bootstrap/terraform.tfstate` confirma que o arquivo é ignorado
 
 #### Scenario: Segredo em arquivo de variáveis não é versionado
-- **WHEN** alguém cria `infra/envs/dev/secrets.tfvars` ou um `.env`
+- **WHEN** alguém cria `infra/workload/environments/dev/secrets.tfvars` ou um `.env`
 - **THEN** o git ignora o arquivo e ele não entra em commit
 
 ### Requirement: Hooks de pre-commit

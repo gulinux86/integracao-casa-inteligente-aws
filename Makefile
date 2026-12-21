@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 PWD_ABS     := $(shell pwd)
-TF_DIRS     := infra/bootstrap infra/envs/dev infra/envs/prod
+TF_DIRS     := infra/bootstrap infra/foundation infra/workload
 DOCKER_RUN  := docker run --rm -v $(PWD_ABS):/work -w /work
 CHECKOV     ?= $(if $(shell command -v checkov),checkov,$(DOCKER_RUN) bridgecrew/checkov:latest)
 ACTIONLINT  ?= $(if $(shell command -v actionlint),actionlint,$(DOCKER_RUN) rhysd/actionlint:latest)
@@ -14,7 +14,7 @@ MVN         ?= $(if $(shell command -v mvn),mvn,docker run --rm -v $(PWD_ABS)/se
 PANDOC      ?= $(DOCKER_RUN) pandoc/extra:latest
 IMAGE       ?= casa-inteligente-service:local
 
-.PHONY: help fmt fmt-check validate lint test build image scan scan-iac scan-image scan-secrets local-up local-down docs-pdf docs-check check
+.PHONY: help fmt fmt-check validate contract lint test build image scan scan-iac scan-image scan-secrets local-up local-down docs-pdf docs-check check
 
 help: ## Lista os alvos
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -27,6 +27,9 @@ fmt-check: ## Confere a formatação do Terraform
 
 validate: ## terraform init -backend=false + validate em cada raiz
 	@for d in $(TF_DIRS); do echo "== $$d"; terraform -chdir=$$d init -backend=false -input=false >/dev/null && terraform -chdir=$$d validate || exit 1; done
+
+contract: ## Contrato foundation -> workload (saídas usadas x declaradas)
+	./scripts/check-layer-contract.sh
 
 lint: ## tflint, actionlint e hadolint
 	tflint --init >/dev/null
@@ -69,4 +72,4 @@ docs-pdf: ## Gera dist/arquitetura-e-operacao.pdf com pandoc (Docker)
 	$(PANDOC) --resource-path=docs -o dist/arquitetura-e-operacao.pdf --toc -V geometry:margin=2cm -V lang=pt-BR --pdf-engine=xelatex \
 	  docs/ARCHITECTURE.md docs/runbook.md docs/slo.md docs/custo-finops.md docs/token-rotation.md docs/postmortem-simulado.md
 
-check: fmt-check validate lint test scan-iac docs-check ## Tudo que o CI roda, local
+check: fmt-check validate contract lint test scan-iac docs-check ## Tudo que o CI roda, local
