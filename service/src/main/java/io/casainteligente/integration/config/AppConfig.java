@@ -59,7 +59,7 @@ public class AppConfig {
         }
         SecretsManagerTokenProvider cached = new SecretsManagerTokenProvider(
                 id -> client.getObject().getSecretValue(r -> r.secretId(id)).secretString(),
-                props.secretId(), props.cacheTtl(), clock);
+                props.secretId(), SecretsManagerTokenProvider.API_KEY, props.cacheTtl(), clock);
         return cached::token;
     }
 
@@ -79,6 +79,6 @@ public class AppConfig {
         }
         return new SecretsManagerTokenProvider(
                 id -> client.getObject().getSecretValue(r -> r.secretId(id)).secretString(),
-                props.secretId(), props.cacheTtl(), clock);
+                props.secretId(), SecretsManagerTokenProvider.PARTNER_TOKEN, props.cacheTtl(), clock);
     }
 }

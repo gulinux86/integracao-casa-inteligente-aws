@@ -180,12 +180,13 @@ aws ecs wait services-stable --cluster $CLUSTER --services $SERVICE
 **Como confirmar**:
 
 ```
-fields @timestamp, event, errorType, message
+fields @timestamp, event, secret, errorType, message
 | filter event = "secret_access_failure"
 | sort @timestamp desc | limit 20
 ```
 
-- `errorType` `EmptySecret`: o segredo existe mas não tem valor (primeiro deploy) → gravar com [token-rotation.md](token-rotation.md).
+- `secret` diz qual segredo falhou: `partner-token` (token do parceiro) ou `api-key` (chave dos clientes). O alarme é o mesmo para os dois.
+- `errorType` `EmptySecret` ou `ResourceNotFoundException`: o segredo existe mas não tem valor (primeiro deploy) → gravar com [token-rotation.md](token-rotation.md). Com `api-key` vazio, `/dispositivos` responde 503 mesmo sem chave.
 - `AccessDeniedException` / `SecretsManagerException`: permissão.
 - `KmsException` / `DecryptionFailure`: chave.
 
