@@ -173,8 +173,8 @@ curl -s -i "$URL/dispositivos"
 BAD_KEY=chave-invalida-de-teste
 curl -s -i -H "X-API-Key: $BAD_KEY" "$URL/dispositivos"
 
-# 4. Retorno da API: cabeçalhos e JSON dos dispositivos formatado
-curl -s -D - -H "X-API-Key: $KEY" "$URL/dispositivos" | jq .
+# 4. Retorno da API: cabeçalhos na tela (via stderr) e só o JSON no jq
+curl -s -D /dev/stderr -H "X-API-Key: $KEY" "$URL/dispositivos" | jq .
 
 # só o status HTTP e o tempo da chamada
 curl -s -o /dev/null -w 'HTTP %{http_code} | %{time_total}s\n' \
