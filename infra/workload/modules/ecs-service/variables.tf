@@ -135,10 +135,14 @@ variable "stop_timeout_seconds" {
   default     = 30
 }
 
-variable "container_insights" {
-  description = "Container Insights (métricas RunningTaskCount etc.; custo de métricas customizadas)."
-  type        = bool
-  default     = true
+variable "cluster_arn" {
+  description = "ARN do cluster ECS (camada foundation)."
+  type        = string
+}
+
+variable "cluster_name" {
+  description = "Nome do cluster ECS (camada foundation), usado no alvo do autoscaling."
+  type        = string
 }
 
 variable "wait_for_steady_state" {

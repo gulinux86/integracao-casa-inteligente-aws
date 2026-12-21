@@ -12,16 +12,6 @@ resource "aws_cloudwatch_log_group" "app" {
   retention_in_days = var.log_retention_days
 }
 
-resource "aws_ecs_cluster" "this" {
-  # checkov:skip=CKV_AWS_65: controlado por container_insights (padrão true); o checkov não resolve a variável
-  name = "${var.name_prefix}-cluster"
-
-  setting {
-    name  = "containerInsights"
-    value = var.container_insights ? "enabled" : "disabled"
-  }
-}
-
 # ---------- IAM: execution role (agente do ECS) ----------
 data "aws_iam_policy_document" "ecs_tasks_trust" {
   statement {
@@ -210,7 +200,7 @@ resource "aws_ecs_task_definition" "this" {
 # ---------- Service ----------
 resource "aws_ecs_service" "this" {
   name                              = "${var.name_prefix}-service"
-  cluster                           = aws_ecs_cluster.this.id
+  cluster                           = var.cluster_arn
   task_definition                   = aws_ecs_task_definition.this.arn
   desired_count                     = var.desired_count
   launch_type                       = "FARGATE"
@@ -251,7 +241,7 @@ resource "aws_ecs_service" "this" {
 # ---------- Autoscaling ----------
 resource "aws_appautoscaling_target" "this" {
   service_namespace  = "ecs"
-  resource_id        = "service/${aws_ecs_cluster.this.name}/${aws_ecs_service.this.name}"
+  resource_id        = "service/${var.cluster_name}/${aws_ecs_service.this.name}"
   scalable_dimension = "ecs:service:DesiredCount"
   min_capacity       = var.min_capacity
   max_capacity       = var.max_capacity

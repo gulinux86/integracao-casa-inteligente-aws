@@ -14,27 +14,15 @@ variable "owner" {
   type        = string
 }
 
+variable "state_bucket" {
+  description = "Bucket de state (o mesmo do backend), para ler o state da camada foundation. Vem do secret TF_STATE_BUCKET no CI (TF_VAR_state_bucket)."
+  type        = string
+}
+
 variable "region" {
   description = "Região AWS."
   type        = string
   default     = "us-east-1"
-}
-
-# ---------- Rede ----------
-variable "vpc_cidr" {
-  description = "CIDR da VPC."
-  type        = string
-}
-
-variable "nat_gateway_count" {
-  description = "1 no dev (custo), um por AZ no prod (HA)."
-  type        = number
-}
-
-variable "flow_logs_traffic_type" {
-  description = "Tráfego registrado nos flow logs: ALL, ACCEPT ou REJECT."
-  type        = string
-  default     = "REJECT"
 }
 
 # ---------- ALB ----------
@@ -111,14 +99,8 @@ variable "max_capacity" {
   type        = number
 }
 
-variable "container_insights" {
-  description = "Container Insights no cluster."
-  type        = bool
-  default     = true
-}
-
 variable "log_retention_days" {
-  description = "Retenção de logs (aplicação e flow logs)."
+  description = "Retenção dos logs da aplicação e do WAF."
   type        = number
 }
 

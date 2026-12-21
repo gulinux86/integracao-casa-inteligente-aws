@@ -9,11 +9,11 @@ Serviço Java 21 / Spring Boot que expõe `GET /dispositivos` (lista de disposit
 | `service/` | Aplicação, testes (WireMock) e Dockerfile |
 | `mock/wiremock/`, `docker-compose.yml` | Ambiente local com o parceiro simulado |
 | `infra/bootstrap` | Bucket de state, roles OIDC do GitHub, permissions boundary (state local) |
-| `infra/modules` | `network`, `ecr`, `alb`, `ecs-service`, `secrets`, `observability`, `waf` |
-| `infra/envs/{dev,prod}` | Raízes por ambiente |
-| `.github/workflows` | `ci.yml`, `terraform-plan.yml`, `terraform-deploy.yml`, `security-scan.yml`, `lint.yml` e os reutilizáveis `_terraform-validate.yml`, `_security-scan.yml` (mesmo modelo do `eks-terraform`) |
+| `infra/foundation` | Camada base, com state próprio: módulos `network` e `ecs-cluster`; `environments/{dev,prod}` |
+| `infra/workload` | Camada da aplicação, com state próprio, que lê o foundation: `ecr`, `secrets`, `waf`, `alb`, `ecs-service`, `observability`; `environments/{dev,prod}` (ADR 023) |
+| `.github/workflows` | `ci.yml`, `terraform-plan.yml`, `terraform-deploy.yml`, `terraform-destroy.yml`, `security-scan.yml`, `lint.yml` e os reutilizáveis `_terraform-validate.yml`, `_security-scan.yml` (mesmo modelo do `eks-terraform`) |
 | `docs/` | Arquitetura, ADRs, runbook, SLO, custo, troca do token, post-mortem simulado |
-| `openspec/` | Especificações e histórico das 7 mudanças |
+| `openspec/` | Especificações e histórico das mudanças |
 
 ## Rodar localmente
 
@@ -26,7 +26,7 @@ curl localhost:8080/dispositivos
 make local-down
 ```
 
-Testes e verificações (o que o CI roda): `make test`, `make validate`, `make lint`, `make scan`. Ferramentas ausentes rodam via Docker. PDF do documento de arquitetura e operação: `make docs-pdf` (usa a imagem `pandoc/extra`; gera `dist/arquitetura-e-operacao.pdf`).
+Testes e verificações (o que o CI roda): `make test`, `make validate`, `make contract`, `make lint`, `make scan`. Ferramentas ausentes rodam via Docker. PDF do documento de arquitetura e operação: `make docs-pdf` (usa a imagem `pandoc/extra`; gera `dist/arquitetura-e-operacao.pdf`).
 
 ## Subir e destruir na AWS
 

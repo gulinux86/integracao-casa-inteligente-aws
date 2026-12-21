@@ -1,6 +1,6 @@
 # ADR 019: Ambientes `dev` e `prod` como raízes separadas; só o dev é aplicado
 
-- Status: aceito
+- Status: aceito; layout atualizado pelo [ADR 023](023-camadas-foundation-e-workload.md)
 - Data: 2026-12-17
 
 ## Contexto

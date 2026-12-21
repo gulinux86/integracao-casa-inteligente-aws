@@ -122,6 +122,14 @@ O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
 - **Bug na repetição**: o passo que desliga as proteções do ALB e do ECR fazia um apply mirando os módulos inteiros; repetido depois de um destroy parcial, ele recriou VPC, sub-redes, security group, target group e ECR. Os recursos recriados foram apagados no mesmo dia (state vazio, conferido na AWS). O passo agora mira só `aws_lb.this` e `aws_ecr_repository.this` quando eles existem no state e aborta se o plan criaria qualquer recurso.
 - **Logs antigos**: os logs de 4 execuções de deploy anteriores ao mascaramento mostravam o ID da conta e foram apagados; uma varredura das 57 execuções do repositório não encontrou mais o ID.
 
+## Mudança 12: camadas `foundation` e `workload` (`m12-camadas-foundation-e-workload`)
+
+- **Motivo** (2026-12-21): o dono do projeto discordou de ter rede e aplicação na mesma raiz e no mesmo state por ambiente, e pediu a mesma separação do projeto `eks-terraform` (ADR 023).
+- **Antes**: `infra/envs/{dev,prod}` (arquivos iguais), um state por ambiente (`<env>/terraform.tfstate`), módulos em `infra/modules/`, cluster ECS dentro do `ecs-service`; todo deploy planejava a VPC e o NAT.
+- **Depois**: `infra/foundation` (rede e cluster ECS, state `foundation/<env>/...`) e `infra/workload` (ECR, segredos, WAF, ALB, service, observabilidade, state `workload/<env>/...`), com `environments/<env>/` e módulos dentro de cada camada. O workload lê o foundation por `terraform_remote_state` com `postcondition`; `scripts/check-layer-contract.sh` confere o contrato no CI. Workflows com a entrada `layer`; deploy foundation → workload, destroy na ordem inversa.
+- **Sem migração**: o dev foi destruído antes da mudança. Bootstrap sem mudança. Nomes dos recursos iguais.
+- **Verificação**: `terraform fmt`, `validate` e `tflint` nas duas raízes; `trivy config` sem achados novos; `actionlint` e `shellcheck`; script de contrato testado com uma saída removida (falha) e com o contrato certo (passa); `make docs-check`.
+
 ## Estado final
 
-As 11 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
+As 12 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.

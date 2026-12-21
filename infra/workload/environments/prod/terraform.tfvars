@@ -1,9 +1,6 @@
-# Dimensionamento do prod. Não aplicado neste case (só o dev é aplicado), mas validado no CI.
+# Aplicação do prod (a rede e o cluster estão em infra/foundation). Não aplicado neste case, mas validado no CI.
 environment = "prod"
 owner       = "gulinux86"
-
-vpc_cidr          = "10.30.0.0/16"
-nat_gateway_count = 2 # um NAT por AZ: a saída sobrevive à perda de uma AZ
 
 task_cpu         = 512
 task_memory      = 1024
@@ -17,7 +14,6 @@ secret_recovery_window_days = 30
 ecr_force_delete            = false
 alb_deletion_protection     = true
 enable_alb_access_logs      = true
-container_insights          = true
 
 # RT08
 enable_waf      = true

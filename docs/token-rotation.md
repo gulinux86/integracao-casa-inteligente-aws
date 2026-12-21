@@ -12,10 +12,14 @@ O token de acesso à API do parceiro é temporário e **expira em no máximo 2 h
 
 1. **Gerar o token** na plataforma de gerenciamento de APIs do parceiro: página **Contas**, opção **Token Temporário**. Copie o valor. Não cole em chat, ticket nem arquivo.
 
-2. **Descobrir o segredo** (o ARN não é sensível):
+2. **Descobrir o segredo** (o ARN não é sensível). O segredo é da camada `workload` do Terraform, que tem o próprio state (ADR 023):
 
    ```bash
-   SECRET_ID=$(terraform -chdir=infra/envs/dev output -raw partner_token_secret_arn)
+   ENV=dev
+   BUCKET=$(terraform -chdir=infra/bootstrap output -raw state_bucket_name)
+   terraform -chdir=infra/workload init -reconfigure \
+     -backend-config=environments/$ENV/backend.hcl -backend-config="bucket=$BUCKET" >/dev/null
+   SECRET_ID=$(terraform -chdir=infra/workload output -raw partner_token_secret_arn)
    ```
 
 3. **Gravar o valor lendo da entrada padrão**, para ele não ficar no histórico do shell nem na lista de processos:
@@ -37,7 +41,7 @@ O token de acesso à API do parceiro é temporário e **expira em no máximo 2 h
 5. **Validar com uma requisição**:
 
    ```bash
-   URL=$(terraform -chdir=infra/envs/dev output -raw service_url)
+   URL=$(terraform -chdir=infra/workload output -raw service_url)
    curl -s -o /dev/null -w '%{http_code}\n' "$URL/dispositivos"   # esperado: 200
    ```
 
@@ -82,7 +86,7 @@ aws secretsmanager update-secret-version-stage --secret-id "$SECRET_ID" \
 O mesmo padrão vale para a chave que os clientes enviam em `/dispositivos` (segredo `casa-inteligente-<env>-api-key`, ADR 016). Diferente do token do parceiro, ela é gerada por nós:
 
 ```bash
-API_KEY_SECRET=$(terraform -chdir=infra/envs/dev output -raw api_key_secret_arn)
+API_KEY_SECRET=$(terraform -chdir=infra/workload output -raw api_key_secret_arn)
 openssl rand -base64 32 | tr -d '\n' | aws secretsmanager put-secret-value --secret-id "$API_KEY_SECRET" --secret-string file:///dev/stdin
 ```
 

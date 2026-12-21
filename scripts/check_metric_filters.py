@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prova que as linhas de log JSON reais do serviço casam com os metric filters do CloudWatch.
 
-Fonte dos padrões: infra/modules/observability/metric-filters.json (a mesma que o Terraform aplica).
+Fonte dos padrões: infra/workload/modules/observability/metric-filters.json (a mesma que o Terraform aplica).
 Fonte das linhas: saída dos testes de integração com WireMock (cenários ok, 401, 500, lento,
 circuito aberto), gravada pelo Surefire em service/target/surefire-reports/*-output.txt.
 
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FILTERS = ROOT / "infra/modules/observability/metric-filters.json"
+FILTERS = ROOT / "infra/workload/modules/observability/metric-filters.json"
 DEFAULT_LOGS = str(ROOT / "service/target/surefire-reports/*-output.txt")
 TERM = re.compile(r'^\$\.([A-Za-z0-9_]+)\s*(=|!=|>=|<=|>|<)\s*(".*"|-?[0-9.]+)$')
 

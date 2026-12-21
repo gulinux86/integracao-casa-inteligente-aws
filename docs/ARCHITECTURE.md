@@ -9,7 +9,7 @@ Documentos relacionados: [runbook](runbook.md) · [SLO](slo.md) · [custo e FinO
 - A regra de negócio é mínima: o valor do case está em infraestrutura, segurança, CI/CD, observabilidade e clareza das decisões.
 - O token do parceiro é temporário, expira e **nunca** pode aparecer em código, imagem, repositório, pipeline, logs ou state.
 - O contrato da API do parceiro (cabeçalho, esquema, método, formato) não é conhecido: tudo é configuração e o JSON é repassado sem alteração ([open-questions.md](open-questions.md)).
-- Região padrão `us-east-1` (ADR 022, que substitui o ADR 003). Dois ambientes, `dev` (aplicado) e `prod` (validado, não aplicado), com os mesmos módulos (ADR 019).
+- Região padrão `us-east-1` (ADR 022, que substitui o ADR 003). Dois ambientes, `dev` (aplicado) e `prod` (validado, não aplicado), com os mesmos módulos (ADR 019), em duas camadas com state próprio: `foundation` (rede e cluster) e `workload` (aplicação) (ADR 023).
 
 ## Diagrama
 
@@ -60,6 +60,47 @@ flowchart LR
 
 `/health` responde pelo processo, sem chamar o parceiro nem ler segredo (ADR 011).
 
+## Camadas do Terraform (ADR 023)
+
+O Terraform é dividido em três camadas, no mesmo modelo do projeto `eks-terraform`. Cada camada tem o próprio state no bucket do bootstrap, com lock nativo do S3.
+
+| Camada | Pasta | O que cria | State | Muda quando |
+|---|---|---|---|---|
+| bootstrap | `infra/bootstrap` | bucket de state, provedor OIDC, roles de plan e deploy, permissions boundary | local, aplicado à mão uma vez | quase nunca |
+| foundation | `infra/foundation` | rede (`network`: VPC, sub-redes, NAT, endpoint S3, flow logs) e cluster ECS (`ecs-cluster`) | `foundation/<env>/terraform.tfstate` | raramente |
+| workload | `infra/workload` | `ecr`, `secrets`, `waf`, `alb`, `ecs-service` (task definition, service, autoscaling, roles da task) e `observability` | `workload/<env>/terraform.tfstate` | a cada deploy da aplicação |
+
+```
+infra/
+├── bootstrap/                    # state local
+├── foundation/
+│   ├── main.tf  outputs.tf       # outputs.tf = contrato lido pelo workload
+│   ├── environments/{dev,prod}/  # backend.hcl + terraform.tfvars
+│   └── modules/{network,ecs-cluster}
+└── workload/
+    ├── main.tf                   # terraform_remote_state do foundation (só leitura)
+    ├── environments/{dev,prod}/
+    └── modules/{ecr,secrets,waf,alb,ecs-service,observability}
+```
+
+- **Contrato**: o workload lê `vpc_id`, sub-redes e o cluster das saídas do foundation (`infra/foundation/outputs.tf`). `scripts/check-layer-contract.sh` confere no CI que toda saída usada existe, e um `postcondition` no `terraform_remote_state` reprova o plan se o state do foundation não existir ou for de outro ambiente.
+- **Ordem**: deploy é foundation e depois workload; destroy é o inverso. O `terraform-destroy` recusa apagar o foundation enquanto o workload do ambiente tiver recursos.
+- **Ganho**: um deploy da aplicação (`layer: workload`) não planeja nem altera rede ou cluster.
+
+### Como estava e como ficou
+
+| | Antes (até 2026-12-21) | Depois (ADR 023) |
+|---|---|---|
+| Raízes | `infra/envs/dev` e `infra/envs/prod`, arquivos iguais | `infra/foundation` e `infra/workload`, uma raiz por camada com `environments/<env>/` |
+| State por ambiente | um: `<env>/terraform.tfstate` | dois: `foundation/<env>/...` e `workload/<env>/...` |
+| Módulos | `infra/modules/*`, compartilhados | dentro da camada que os usa (`infra/<camada>/modules/*`) |
+| Cluster ECS | dentro do módulo `ecs-service` | módulo `ecs-cluster`, no foundation |
+| Rede e aplicação | no mesmo `apply`: todo deploy planejava a VPC e o NAT | applies separados; o workload só lê a rede |
+| Workflows | entrada `environment` | entradas `environment` e `layer` (`foundation`, `workload`, `both`); plan e comentário por camada no PR |
+| Nomes dos recursos | `casa-inteligente-<env>-*` | os mesmos |
+
+A mudança foi feita com o dev destruído, então não houve migração de state.
+
 ## Rede
 
 | Item | dev | prod |
@@ -94,13 +135,13 @@ O pipeline segue o mesmo modelo do projeto `eks-terraform`: deploy só manual, p
 | Workflow | Gatilho | O que faz |
 |---|---|---|
 | `ci.yml` | pull request, `workflow_dispatch`, chamado pelo `terraform-deploy.yml` | `mvn verify` com cache e resumo do JaCoCo; metric filters contra os logs dos testes; links da documentação; hadolint; gitleaks no diff do PR; `trivy fs` das dependências; build da imagem, teste de inicialização do contêiner e `trivy image` (**falha em HIGH ou CRITICAL**); SARIF para o code scanning quando habilitado |
-| `_terraform-validate.yml` | reutilizável | `fmt -check`, `init -backend=false`, `validate` e `tflint` em cada raiz, sem credencial |
+| `_terraform-validate.yml` | reutilizável | contrato entre as camadas (`scripts/check-layer-contract.sh`); `fmt -check`, `init -backend=false`, `validate` e `tflint` em cada raiz, sem credencial |
 | `_security-scan.yml` | reutilizável | `trivy config` e `checkov` como gate, sem credencial |
-| `terraform-plan.yml` | pull request que altera `infra/**`; `workflow_dispatch` com escolha de ambiente | validação, depois a role **plan** (somente leitura, sem environment); `terraform plan -lock=false` do dev (ou do ambiente escolhido) com a imagem em execução; comentário único no PR, atualizado a cada push; Infracost se `INFRACOST_API_KEY` existir |
+| `terraform-plan.yml` | pull request que altera `infra/**`; `workflow_dispatch` com escolha de ambiente | validação, depois a role **plan** (somente leitura, sem environment); `terraform plan -lock=false` de cada camada (foundation e workload) do dev, ou do ambiente escolhido, com a imagem em execução; um comentário por camada no PR, atualizado a cada push (o workload é pulado se o foundation do ambiente não estiver aplicado); Infracost das duas camadas se `INFRACOST_API_KEY` existir |
 | `security-scan.yml` | pull request que altera `infra/**` | chama o `_security-scan.yml` |
 | `lint.yml` | pull request que altera workflows | actionlint e shellcheck, binários baixados com checksum conferido |
-| `terraform-destroy.yml` | só `workflow_dispatch`: `environment` e `confirm` (o nome do ambiente digitado) | job único com `environment: <ambiente>` e a role **deploy**; desliga as proteções contra exclusão, `plan -destroy -out`, apply do plan salvo, lista o que sobrou com a tag do ambiente; não toca no bootstrap |
-| `terraform-deploy.yml` | só `workflow_dispatch`: `environment` (`dev` ou `prod`) e `image_tag` opcional | gates `test` (`ci.yml`), `validate` e `security`; depois um job `deploy` com `environment: <ambiente>`: role **deploy**, cria o ECR se for o primeiro deploy, build e push só se a imagem ainda não existe (tag = SHA), `plan -out`, apply do plan salvo, smoke test e rollback para a task definition anterior se algo falhar |
+| `terraform-destroy.yml` | só `workflow_dispatch`: `environment`, `layer` (`foundation`, `workload` ou `both`) e `confirm` (o nome do ambiente digitado) | job único com `environment: <ambiente>` e a role **deploy**; workload primeiro (desliga as proteções contra exclusão, `plan -destroy -out`, apply do plan salvo), depois o foundation, que é recusado se o workload ainda tiver recursos; lista o que sobrou com a tag do ambiente; não toca no bootstrap |
+| `terraform-deploy.yml` | só `workflow_dispatch`: `environment` (`dev` ou `prod`), `layer` (`foundation`, `workload` ou `both`, padrão) e `image_tag` opcional | gates `test` (`ci.yml`), `validate` e `security`; depois um job `deploy` com `environment: <ambiente>`: role **deploy**; foundation com `plan -out` e apply do plan salvo; no workload, cria o ECR se for o primeiro deploy, build e push só se a imagem ainda não existe (tag = SHA), `plan -out`, apply do plan salvo, smoke test e rollback para a task definition anterior se algo falhar |
 
 Nada é aplicado no merge: o disparo manual do `terraform-deploy` é a chave. Para promover ao prod a mesma imagem testada no dev, dispare com `environment: prod` e `image_tag` igual ao SHA do deploy do dev.
 
@@ -118,7 +159,7 @@ O repositório é público. Os ARNs das roles e o bucket de state são secrets p
 | `INFRACOST_API_KEY` | secret (opcional) | chave gratuita do Infracost | `terraform-plan.yml` |
 | `CODE_SCANNING_ENABLED` | variável | `true` com code scanning disponível (repositório público ou GHAS) | `ci.yml`, `security-scan.yml` |
 
-A região (`us-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.hcl`. O token do parceiro **não** é secret do GitHub: o pipeline nunca o vê.
+A região (`us-east-1`) fica fixa nos workflows e em `infra/<camada>/environments/<env>/backend.hcl`. O token do parceiro **não** é secret do GitHub: o pipeline nunca o vê.
 
 ### Checklist de configuração do GitHub (manual, uma vez)
 
@@ -147,7 +188,7 @@ A região (`us-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.h
 ## Observabilidade
 
 - **Logs**: JSON com `timestamp`, `level`, `message`, `requestId`, `traceId`, `event`, `upstreamStatus`, `upstreamLatencyMs`; credenciais mascaradas. Retenção 14 dias (dev) e 30 (prod).
-- **Métricas**: nativas do ALB e do ECS, Container Insights, e 8 métricas dos metric filters (`infra/modules/observability/metric-filters.json`), com padrões testados no CI contra logs reais (ADR 015).
+- **Métricas**: nativas do ALB e do ECS, Container Insights, e 8 métricas dos metric filters (`infra/workload/modules/observability/metric-filters.json`), com padrões testados no CI contra logs reais (ADR 015).
 - **Alarmes** (SNS por e-mail; cada descrição tem link para o [runbook](runbook.md)): 5xx do ALB, p95 de latência, token expirado, circuit breaker aberto, falha ao ler segredo, tasks abaixo do desejado, hosts não saudáveis e burn rate do SLO em duas janelas.
 - **Dashboard** `casa-inteligente-<env>-slis` e **SLO** de 99,5% em 30 dias ([slo.md](slo.md)).
 - **Tracing**: não implementado; correlação por `requestId`/`traceId` (ADR 014).
@@ -177,6 +218,7 @@ A região (`us-east-1`) fica fixa nos workflows e em `infra/envs/<env>/backend.h
 | API key na aplicação (ADR 016) | Simples, sem serviço extra | Chave compartilhada; JWT seria melhor |
 | Metric filters em vez de SDK de métricas (ADR 015) | Sem dependência nem chamadas pagas | Formato do log vira contrato |
 | `us-east-1` (ADR 022) | ~40% mais barato que `sa-east-1`; mesma região dos outros projetos da conta | Latência maior até a API brasileira do parceiro; dados fora do Brasil |
+| Camadas `foundation` e `workload` com state próprio (ADR 023) | Deploy da aplicação não toca rede nem cluster; mesmo modelo do `eks-terraform` | Dois states por ambiente, ordem obrigatória de apply e destroy, contrato de saídas a manter |
 
 ## Como subir (comandos do usuário)
 
@@ -196,12 +238,17 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 
 2. **GitHub**: secrets, variável e checklist da seção [CI/CD](#cicd).
 
-3. **Ambiente dev**: Actions → `terraform-deploy` → Run workflow → `environment: dev`, `image_tag` vazio. No primeiro deploy o workflow cria o repositório ECR, publica a imagem do commit e aplica o resto. Para inspecionar o ambiente localmente:
+3. **Ambiente dev**: Actions → `terraform-deploy` → Run workflow → `environment: dev`, `layer: both`, `image_tag` vazio. O workflow aplica o foundation (rede e cluster) e depois o workload: no primeiro deploy cria o repositório ECR, publica a imagem do commit e aplica o resto. Para inspecionar o ambiente localmente (cada camada tem o próprio `init`; `-reconfigure` ao trocar de ambiente):
 
    ```bash
-   cd infra/envs/dev
-   terraform init -backend-config=backend.hcl \
-     -backend-config="bucket=$(terraform -chdir=../../bootstrap output -raw state_bucket_name)"
+   ENV=dev
+   BUCKET=$(terraform -chdir=infra/bootstrap output -raw state_bucket_name)
+   for layer in foundation workload; do
+     terraform -chdir=infra/$layer init -reconfigure \
+       -backend-config=environments/$ENV/backend.hcl -backend-config="bucket=$BUCKET"
+   done
+   terraform -chdir=infra/foundation output
+   terraform -chdir=infra/workload output
    ```
 
 4. **Segredos** (o serviço responde 503 `credential-unavailable` até isso): token do parceiro e API key, conforme [token-rotation.md](token-rotation.md).
@@ -209,7 +256,7 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 5. **Smoke test** (a única chamada manual à API real):
 
    ```bash
-   URL=$(terraform output -raw service_url)
+   URL=$(terraform -chdir=infra/workload output -raw service_url)
    curl -s "$URL/health"                                         # {"status":"UP"}
    curl -s -o /dev/null -w '%{http_code}\n' "$URL/dispositivos"   # 401 (sem chave)
    curl -s -H "X-API-Key: <chave do cofre>" "$URL/dispositivos"  # JSON do parceiro
@@ -219,12 +266,12 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 
 6. **Prod** (opcional): `terraform-deploy` com `environment: prod` e `image_tag` = SHA já publicado no dev; o job espera a sua aprovação.
 
-7. **Alarmes por e-mail** (opcional): `alarm_email = "voce@exemplo.com"` no `terraform.tfvars` do dev, aplicar e confirmar o e-mail da AWS.
+7. **Alarmes por e-mail** (opcional): `alarm_email = "voce@exemplo.com"` em `infra/workload/environments/dev/terraform.tfvars`, aplicar (`layer: workload`) e confirmar o e-mail da AWS.
 
 ## Como destruir (na ordem)
 
 1. Não dispare o `terraform-deploy` durante a destruição (nada aplica sozinho; o destroy usa o mesmo grupo de concorrência e espera um deploy em andamento terminar).
-2. Ambiente: Actions → `terraform-destroy` → Run workflow → `environment: dev` e `confirm: dev`. O workflow confere a confirmação, desliga as proteções contra exclusão (ALB e ECR, relevantes no prod), gera o `plan -destroy`, aplica o plan salvo e lista no resumo o que sobrou com a tag do ambiente. No `prod`, o job também espera a aprovação do environment. O bootstrap não é tocado: o próximo deploy usa o mesmo bucket e as mesmas roles.
+2. Ambiente: Actions → `terraform-destroy` → Run workflow → `environment: dev`, `layer: both` e `confirm: dev`. O workflow confere a confirmação e destrói o workload primeiro (desliga as proteções contra exclusão do ALB e do ECR, relevantes no prod, gera o `plan -destroy` e aplica o plan salvo), depois o foundation, e lista no resumo o que sobrou com a tag do ambiente. Com `layer: foundation` sozinho, o workflow recusa se o workload ainda tiver recursos. No `prod`, o job também espera a aprovação do environment. O bootstrap não é tocado: o próximo deploy usa o mesmo bucket e as mesmas roles.
 
    No dev, o ECR é apagado com as imagens (`ecr_force_delete = true`), os segredos são apagados na hora (`secret_recovery_window_days = 0`) e o ALB não tem proteção contra exclusão. No **prod**, as proteções do ALB e do ECR são desligadas pelo próprio workflow, e os segredos ficam 30 dias em exclusão agendada: para reutilizar o nome antes disso, `aws secretsmanager delete-secret --secret-id <arn> --force-delete-without-recovery`.
 
@@ -262,7 +309,7 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 | Item | Estado | Onde |
 |---|---|---|
 | RT01 contêiner multi-stage, não-root, ECR | construído | `service/Dockerfile`, módulo `ecr` |
-| RT02 VPC, ECS Fargate, ALB em Terraform | construído | `infra/modules`, `infra/envs` |
+| RT02 VPC, ECS Fargate, ALB em Terraform | construído | `infra/foundation` (rede, cluster), `infra/workload` (ALB, service), ADR 023 |
 | RT03 CI/CD com testes, scan, plan no PR, deploy | construído | `.github/workflows` |
 | RT04 Secrets Manager + KMS, leitura em runtime, IAM mínimo | construído | módulo `secrets`, `SecretsManagerTokenProvider` |
 | RT05 logs estruturados, métricas, alarmes | construído | módulo `observability` |

@@ -1,6 +1,6 @@
 output "cluster_name" {
-  description = "Nome do cluster ECS."
-  value       = aws_ecs_cluster.this.name
+  description = "Nome do cluster ECS em que o service roda (repassado da camada foundation)."
+  value       = var.cluster_name
 }
 
 output "service_name" {

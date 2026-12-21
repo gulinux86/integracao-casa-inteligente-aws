@@ -36,4 +36,4 @@ hs_err_pid*
 # Saídas geradas
 dist/
 reports/
-infra/modules/**/.terraform.lock.hcl
+infra/*/modules/**/.terraform.lock.hcl

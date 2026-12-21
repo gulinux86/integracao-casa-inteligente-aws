@@ -5,8 +5,8 @@
 ## 1. Ferramentas e fluxo
 
 - **Assistente**: Claude Code (modelo Claude Opus), num terminal Linux. Nas mudanças 01 a 07, sem credenciais AWS. A partir da 08, com as credenciais do autor no terminal, usadas para aplicar o bootstrap, rodar `terraform plan` e conferir recursos na conta. Os ambientes só foram criados e destruídos pelos workflows, disparados pelo autor.
-- **Fluxo spec-driven com OpenSpec** (CLI 1.3.1): para cada uma das 11 mudanças, o assistente criou `proposal.md`, specs (requisitos com DEVE/SHALL e cenários QUANDO/ENTÃO), `design.md` e `tasks.md` em `openspec/changes/`, implementou, rodou as verificações, arquivou (`openspec archive`) e fez um commit local. As specs consolidadas ficam em `openspec/specs/`; o histórico, em `openspec/changes/archive/`.
-- **Instrução de entrada**: um briefing escrito pelo autor (contexto do case, critérios, requisitos RT01–RT12, regras rígidas, decisões já tomadas e a lista das 7 primeiras mudanças). As mudanças 08 a 11 e as correções seguintes saíram de pedidos do autor e de falhas encontradas nas execuções reais. O texto do case não foi copiado para o repositório.
+- **Fluxo spec-driven com OpenSpec** (CLI 1.3.1): para cada uma das 12 mudanças, o assistente criou `proposal.md`, specs (requisitos com DEVE/SHALL e cenários QUANDO/ENTÃO), `design.md` e `tasks.md` em `openspec/changes/`, implementou, rodou as verificações, arquivou (`openspec archive`) e fez um commit local. As specs consolidadas ficam em `openspec/specs/`; o histórico, em `openspec/changes/archive/`.
+- **Instrução de entrada**: um briefing escrito pelo autor (contexto do case, critérios, requisitos RT01–RT12, regras rígidas, decisões já tomadas e a lista das 7 primeiras mudanças). As mudanças 08 a 12 e as correções seguintes saíram de pedidos do autor e de falhas encontradas nas execuções reais. O texto do case não foi copiado para o repositório.
 - **Entrega por PR**: a partir da mudança 08, cada mudança foi para um branch e um pull request, com os checks do CI; a `main` é protegida e os merges foram feitos pelo autor.
 
 ## 2. O que a IA fez, por mudança
@@ -24,6 +24,7 @@
 | 09 imagem | runtime distroless Debian 13 com JRE do `jlink`, teste de inicialização do contêiner no CI, gate do `trivy` em HIGH | `trivy image` no CI do PR (0 achados) |
 | 10 região | `us-east-1` e o formato imutável do `sub` do OIDC, ADR 022 (substitui o 003) | `terraform plan` real em `us-east-1`, Resource Groups Tagging API (nada em `sa-east-1`) |
 | 11 parceiro | chamada em `POST` com corpo JSON, stubs e testes no novo contrato | `mvn verify` (43 testes), smoke test com o token real |
+| 12 camadas | `infra/foundation` e `infra/workload` com state próprio, módulo `ecs-cluster`, contrato por `terraform_remote_state` com `postcondition`, `scripts/check-layer-contract.sh`, entrada `layer` nos workflows, ADR 023 | `fmt`, `validate`, `tflint`, `trivy config`, `actionlint`, `shellcheck`, script de contrato com caso de falha |
 | depois da 11 | evidências em `docs/evidence/`, mascaramento do ID da conta nos workflows, correção do destroy (PRs #11 e #12), ajustes de documentação (PR #13) | execuções reais de deploy e destroy, varredura dos logs do Actions |
 
 ## 3. Correções que a própria IA fez durante a verificação
@@ -48,6 +49,7 @@ A partir da mudança 08, as execuções reais na AWS e no GitHub pegaram erros q
 - **Smoke test e rollback**: o smoke test não esperava o fim do rollout e deu falso negativo; o rollback tentou voltar para uma task definition já inativa. Os dois passos foram corrigidos.
 - **Contrato do parceiro**: o serviço chamava a listagem em `GET`, por suposição; o parceiro respondeu 500 com o token real e a mudança 11 passou para `POST`.
 - **ID da conta**: aparecia em ARNs no comentário do `terraform plan` e nos logs do Actions; os workflows passaram a mascará-lo e os comentários e logs antigos foram apagados.
+- **Bloco `check` na mudança 12**: a primeira versão usava um bloco `check` para recusar um state do foundation de outro ambiente; na revisão, a IA notou que `check` só gera aviso e trocou por um `postcondition` no `terraform_remote_state`, que reprova o plan.
 - **Destroy**: parou ao desassociar o EIP do NAT (permissão autorizada sem as tags); repetido, recriou recursos pelo passo que desliga as proteções. Os recursos recriados foram apagados e o passo passou a abortar se o plan criaria algo.
 
 ## 4. Sugestões descartadas pela IA, com motivo
@@ -73,4 +75,5 @@ A partir da mudança 08, as execuções reais na AWS e no GitHub pegaram erros q
 | 2026-12-20 | Escopo | Recusou extras sugeridos pela IA (plan de `prod`, teste de carga k6, renovação automática do token) | Fazer só o que o enunciado pede |
 | 2026-12-20 | `docs/token-rotation.md` | Corrigiu o caminho para Contas → Token Temporário e decidiu manter a troca do token manual | O token expira em no máximo 2 h; a troca manual facilita os testes, sem depender de um endpoint de renovação não verificado |
 | 2026-12-20 | Ambiente `prod` | Decidiu não provisionar o `prod` | Custo; o enunciado aceita plan e evidências no lugar do ambiente |
+| 2026-12-21 | Camadas do Terraform (mudança 12, ADR 023) | Discordou de rede e aplicação na mesma raiz e no mesmo state por ambiente (`infra/envs/<env>`, state `<env>/terraform.tfstate`, cluster dentro do `ecs-service`) e pediu a refatoração para `infra/foundation` (rede e cluster) e `infra/workload` (aplicação), cada uma com o próprio state, como no projeto `eks-terraform` do autor. Destruiu o dev antes, para não precisar migrar state | Manter o mesmo padrão do projeto `eks-terraform` |
 | sempre | Repositório | Manteve a `main` protegida e fez pessoalmente o merge de todos os PRs, depois dos checks | Revisão antes do merge |
