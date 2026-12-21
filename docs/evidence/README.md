@@ -7,6 +7,7 @@ Provas de comportamentos que só uma execução real mostra (lista em [ARCHITECT
 | [2026-12-18-pipeline.md](2026-12-18-pipeline.md) | CI verde no PR, comentário do `terraform plan` atualizado a cada push, merge na `main` sem apply, deploy manual com smoke test verde e rollback pulado, imagem de 119 MB sem vulnerabilidades HIGH/CRITICAL, environments e proteção da `main` |
 | [2026-12-18-smoke-api.md](2026-12-18-smoke-api.md) | `/health` 200; `/dispositivos` 401 sem chave e com chave inválida; 200 com a lista real de dispositivos do parceiro |
 | [2026-12-18-logs.md](2026-12-18-logs.md) | Logs JSON correlacionados pelo `requestId`; nenhuma ocorrência do token, da API key ou de `Bearer` nos logs |
+| [2026-12-21-camadas-e-smoke.md](2026-12-21-camadas-e-smoke.md) | Deploy com as camadas `foundation` e `workload` (cada uma com state próprio), gate de segredos barrando um deploy, smoke test repetido, caminho da requisição nos logs e o alarme `secret-access-failure` disparando e voltando sozinho |
 | [2026-12-18-aws-runtime.md](2026-12-18-aws-runtime.md) | Service ECS estável com circuit breaker e rollback, task definition endurecida, target saudável, segredos sem valor exposto, alarmes em `OK` e dashboard |
 
 ## Ainda sem evidência

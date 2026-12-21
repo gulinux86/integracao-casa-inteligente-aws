@@ -35,7 +35,7 @@ O workload só lê as saídas do foundation (`terraform_remote_state`); um scrip
 
 ## 4. Pipeline (GitHub Actions)
 
-- **Pull request**: build e testes (Maven, 43 testes com WireMock), hadolint, gitleaks, `trivy fs`, build da imagem com `trivy image` (falha em HIGH ou CRITICAL), `fmt`/`validate`/`tflint`, `trivy config` e `checkov`, e o **`terraform plan` de cada camada comentado no PR**, com uma role somente leitura.
+- **Pull request**: build e testes (Maven, 46 testes com WireMock), hadolint, gitleaks, `trivy fs`, build da imagem com `trivy image` (falha em HIGH ou CRITICAL), `fmt`/`validate`/`tflint`, `trivy config` e `checkov`, e o **`terraform plan` de cada camada comentado no PR**, com uma role somente leitura.
 - **Deploy** (`terraform-deploy`, só manual): escolhe ambiente e camada; repete os gates; build e push da imagem com tag = SHA do git; `plan -out` e apply do plan salvo; smoke test e rollback para a task definition anterior se algo falhar. O prod exige aprovação no GitHub Environment.
 - **Destroy** (`terraform-destroy`, só manual): confirmação digitada; destrói workload e depois foundation.
 - **Credenciais**: só OIDC, sem chave AWS. A role de deploy só é emitida para jobs presos ao environment e só cria recursos com o prefixo do projeto e o permissions boundary.
@@ -105,7 +105,7 @@ Três níveis, do mais barato ao que usa a API real. Teste de carga, retry e tim
 
 ### 7.1 Automatizados, a cada pull request e deploy
 
-- `mvn -B verify`: 43 testes. Os de integração sobem um WireMock no lugar do parceiro e cobrem sucesso, lista vazia, 401 com releitura do token, 5xx com retry, timeout, circuit breaker e API key; os unitários cobrem, entre outros, o mascaramento de credenciais nos logs e o mapeamento dos erros. Cobertura mínima de 70% de linhas (JaCoCo).
+- `mvn -B verify`: 46 testes. Os de integração sobem um WireMock no lugar do parceiro e cobrem sucesso, lista vazia, 401 com releitura do token, 5xx com retry, timeout, circuit breaker e API key; os unitários cobrem, entre outros, o mascaramento de credenciais nos logs e o mapeamento dos erros. Cobertura mínima de 70% de linhas (JaCoCo).
 - Teste de inicialização do contêiner no CI, com as mesmas restrições da task (raiz somente leitura, sem capabilities): `/health` 200 e `/dispositivos` 503 sem parceiro.
 - Smoke test no fim do `terraform-deploy`: espera o rollout terminar, confere que a revisão em execução é a do plan, exige `/health` 200 e registra `/dispositivos` sem chave (401 esperado). Se falhar, o workflow faz rollback.
 
@@ -134,7 +134,7 @@ Os erros seguem *problem details* (`application/problem+json`, campo `type` com 
 
 ### 7.3 No ambiente AWS (dev), contra a API real
 
-Procedimento usado nos smoke tests de 2026-12-18 (evidência em `docs/evidence/2026-12-18-smoke-api.md`) e de 2026-12-21, já com as camadas `foundation` e `workload`. Só os comandos ficam aqui: a URL real, o token e a API key nunca vão para o repositório, para o pipeline nem para este documento. O token é gravado lendo da entrada padrão, então não aparece na tela, no histórico do shell nem na lista de processos. A API key é lida para uma variável e não é impressa; ela aparece na lista de processos só enquanto o `curl` roda, por isso o teste é feito na máquina do operador.
+Procedimento usado nos smoke tests de 2026-12-18 e de 2026-12-21, este já com as camadas `foundation` e `workload` (evidências em `docs/evidence/`). Só os comandos ficam aqui: a URL real, o token e a API key nunca vão para o repositório, para o pipeline nem para este documento. O token é gravado lendo da entrada padrão, então não aparece na tela, no histórico do shell nem na lista de processos. A API key é lida para uma variável e não é impressa; ela aparece na lista de processos só enquanto o `curl` roda, por isso o teste é feito na máquina do operador.
 
 **1. Variáveis do ambiente e URL do ALB**
 

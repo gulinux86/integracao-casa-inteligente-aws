@@ -1,10 +1,10 @@
 # Questões em aberto
 
-Itens que não puderam ser confirmados nesta sessão, com o padrão seguro adotado. Confira e ajuste antes do primeiro `apply`.
+Itens que não puderam ser confirmados no início do case, com o padrão seguro adotado e, quando já confirmados, o resultado.
 
 | # | Questão | Padrão adotado | Como confirmar |
 |---|---|---|---|
-| 1 | A conta AWS já tem o provedor OIDC `token.actions.githubusercontent.com`? Só pode existir um por conta. | `create_github_oidc_provider = true` em `infra/bootstrap/terraform.tfvars` | `aws iam list-open-id-connect-providers`; se aparecer, mude para `false` |
+| 1 | A conta AWS já tem o provedor OIDC `token.actions.githubusercontent.com`? Só pode existir um por conta. | **Confirmado** (2026-12-17): o provedor já existia na conta; `create_github_oidc_provider = false` em `infra/bootstrap/terraform.tfvars`, e o bootstrap só o referencia | Em outra conta: `aws iam list-open-id-connect-providers`; se não aparecer, use `true` |
 | 2 | O nome da change no OpenSpec não pode começar com dígito (`openspec new change` recusa). | Prefixo `m`: `m01-base-do-repo-e-estado` em vez de `01-base-do-repo-e-estado` | Não exige ação |
 | 3 | Nome do cabeçalho de autenticação da API do parceiro. | **Confirmado** na documentação do parceiro (2026-12-18): `Authorization` | Não exige ação |
 | 4 | Esquema do cabeçalho (`Bearer`, outro prefixo ou só o token). | **Confirmado** (2026-12-18): `Authorization: Bearer <token>` | Não exige ação |

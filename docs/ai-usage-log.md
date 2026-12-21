@@ -26,6 +26,7 @@
 | 11 parceiro | chamada em `POST` com corpo JSON, stubs e testes no novo contrato | `mvn verify` (43 testes), smoke test com o token real |
 | 12 camadas | `infra/foundation` e `infra/workload` com state próprio, módulo `ecs-cluster`, contrato por `terraform_remote_state` com `postcondition`, `scripts/check-layer-contract.sh`, entrada `layer` nos workflows, ADR 023 | `fmt`, `validate`, `tflint`, `trivy config`, `actionlint`, `shellcheck`, script de contrato com caso de falha |
 | depois da 11 | evidências em `docs/evidence/`, mascaramento do ID da conta nos workflows, correção do destroy (PRs #11 e #12), ajustes de documentação (PR #13) | execuções reais de deploy e destroy, varredura dos logs do Actions |
+| depois da 12 | resumo do PDF em poucas páginas, decisões por eixo de avaliação, testes da API e procedimento completo (PRs #21, #22, #24 a #26), ADR 018 revisado com fontes (PR #23), log com o nome do segredo (PR #27), evidência de 2026-12-21 | `make docs-check`, gitleaks, `mvn verify` (46 testes), deploy e smoke test reais |
 
 ## 3. Correções que a própria IA fez durante a verificação
 
@@ -49,6 +50,9 @@ A partir da mudança 08, as execuções reais na AWS e no GitHub pegaram erros q
 - **Smoke test e rollback**: o smoke test não esperava o fim do rollout e deu falso negativo; o rollback tentou voltar para uma task definition já inativa. Os dois passos foram corrigidos.
 - **Contrato do parceiro**: o serviço chamava a listagem em `GET`, por suposição; o parceiro respondeu 500 com o token real e a mudança 11 passou para `POST`.
 - **ID da conta**: aparecia em ARNs no comentário do `terraform plan` e nos logs do Actions; os workflows passaram a mascará-lo e os comentários e logs antigos foram apagados.
+- **Comando do retorno da API**: o procedimento do PDF usava `curl -D - ... | jq .`; com `-D -` os cabeçalhos iam junto com o corpo e o `jq` falhava. O operador percebeu ao rodar; trocado por `-D /dev/stderr` e testado contra o dev.
+- **Falso positivo do gitleaks**: um exemplo de chave inválida escrito literalmente em `curl -H "X-API-Key: ..."` disparou a regra `curl-auth-header` no PR e, por alguns minutos, barrou um deploy (fora de PR o gitleaks varre todos os branches). Trocado por uma variável, como a evidência de 2026-12-18 já fazia.
+- **Log com o segredo errado**: o `SecretsManagerTokenProvider` lia os dois segredos com a mensagem fixa "partner token"; o alarme real de 2026-12-21 mostrou o problema. Corrigido com o campo `secret`.
 - **ADR 018 desatualizado**: a IA escreveu o ADR em 2026-12-17 comparando o rolling só com o blue/green do CodeDeploy, sem considerar o blue/green nativo do ECS (lançado em 2025). Em 2026-12-21, a pedido do autor, a documentação atual da AWS e do provider Terraform foi conferida: o principal motivo do ADR (o Terraform perde o controle do service) só vale para o CodeDeploy. O ADR foi revisado, com fontes, e a decisão de não implementar foi mantida por outros motivos.
 - **Bloco `check` na mudança 12**: a primeira versão usava um bloco `check` para recusar um state do foundation de outro ambiente; na revisão, a IA notou que `check` só gera aviso e trocou por um `postcondition` no `terraform_remote_state`, que reprova o plan.
 - **Destroy**: parou ao desassociar o EIP do NAT (permissão autorizada sem as tags); repetido, recriou recursos pelo passo que desliga as proteções. Os recursos recriados foram apagados e o passo passou a abortar se o plan criaria algo.

@@ -130,6 +130,13 @@ O primeiro `terraform-deploy` real expôs falhas que só aparecem na AWS:
 - **Sem migração**: o dev foi destruído antes da mudança. Bootstrap sem mudança. Nomes dos recursos iguais.
 - **Verificação**: `terraform fmt`, `validate` e `tflint` nas duas raízes; `trivy config` sem achados novos; `actionlint` e `shellcheck`; script de contrato testado com uma saída removida (falha) e com o contrato certo (passa); `make docs-check`.
 
+## Deploy em camadas, revisão e correções (2026-12-21)
+
+- **Deploy**: primeiro ambiente com `foundation` e `workload` (`layer: both`): 25 recursos no foundation, 2 + 45 no workload. Um deploy anterior foi barrado pelo gate do gitleaks, que fora de PR varre todos os branches e pegou um falso positivo temporário num branch de trabalho; nada foi criado.
+- **Smoke test**: 200, 401, 401 e 200 com os 3 dispositivos, repetido pelo operador; caminho da requisição conferido nos logs.
+- **Alarme real**: `secret-access-failure` disparou com a API key ainda vazia e voltou sozinho depois que ela foi gravada. O log apontava "partner token" para o segredo errado: corrigido no PR #27 (campo `secret` com `partner-token` ou `api-key`, nunca o ARN), 46 testes, deploy só do workload.
+- **Documentação**: resumo do PDF (`docs/arquitetura-e-operacao.md`, 5 páginas) com decisões por eixo, testes da API em três níveis e o procedimento completo; ADR 018 revisado com o blue/green nativo do ECS; evidência `docs/evidence/2026-12-21-camadas-e-smoke.md`.
+
 ## Estado final
 
 As 12 mudanças estão implementadas, arquivadas e publicadas em `github.com/gulinux86/integracao-casa-inteligente-aws`. O bootstrap está aplicado; os ambientes são criados pelo `terraform-deploy`. O que depende da conta AWS e do GitHub está em "Como subir" (`docs/ARCHITECTURE.md`) e na lista de evidências da seção CI/CD.
