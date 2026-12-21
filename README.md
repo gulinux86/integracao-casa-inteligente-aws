@@ -26,7 +26,7 @@ curl localhost:8080/dispositivos
 make local-down
 ```
 
-Testes e verificações (o que o CI roda): `make test`, `make validate`, `make contract`, `make lint`, `make scan`. Ferramentas ausentes rodam via Docker. PDF do documento de arquitetura e operação: `make docs-pdf` (usa a imagem `pandoc/extra`; gera `dist/arquitetura-e-operacao.pdf`).
+Testes e verificações (o que o CI roda): `make test`, `make validate`, `make contract`, `make lint`, `make scan`. Ferramentas ausentes rodam via Docker. PDF do documento de arquitetura e operação, o resumo em [`docs/arquitetura-e-operacao.md`](docs/arquitetura-e-operacao.md): `make docs-pdf` (usa a imagem `pandoc/extra`; gera `dist/arquitetura-e-operacao.pdf`).
 
 ## Subir e destruir na AWS
 

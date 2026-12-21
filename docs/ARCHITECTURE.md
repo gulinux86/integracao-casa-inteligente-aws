@@ -2,6 +2,8 @@
 
 Serviço Java/Spring Boot que expõe `GET /dispositivos` (repassa a lista de dispositivos da conta na API do parceiro "Casa Inteligente") e `GET /health`, publicado na AWS em ECS Fargate atrás de um ALB, provisionado com Terraform e entregue por GitHub Actions com OIDC.
 
+Resumo em poucas páginas (é o PDF da entrega): [arquitetura-e-operacao.md](arquitetura-e-operacao.md).
+
 Documentos relacionados: [runbook](runbook.md) · [SLO](slo.md) · [custo e FinOps](custo-finops.md) · [troca do token](token-rotation.md) · [post-mortem simulado](postmortem-simulado.md) · [ADRs](adr/README.md) · [achados aceitos de scanners](checkov-findings.md) · [questões em aberto](open-questions.md) · [progresso](progress.md)
 
 ## Contexto e restrições

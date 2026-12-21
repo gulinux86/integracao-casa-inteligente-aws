@@ -7,13 +7,13 @@
 | 0–2 | Problema e prioridades: proxy simples, nota vem de plataforma; Nível 1 e 2 completos, Nível 3 com WAF/API key e ADRs para o resto | `README.md`, tabela "O que foi construído" em `ARCHITECTURE.md` |
 | 2–5 | Arquitetura: ALB → Fargate privado em 2 AZs → NAT → parceiro; por que Fargate e não EKS | diagrama, ADR 002 |
 | 5–8 | Segredo de ponta a ponta: sem versão no Terraform, `put-secret-value` via stdin, task role com ARN exato, cache + releitura após 401, troca sem deploy | `infra/workload/modules/secrets/main.tf`, `SecretsManagerTokenProvider`, `token-rotation.md` |
-| 8–11 | IaC: módulos, envs, state com `use_lockfile`, bootstrap, permissions boundary, tags | `infra/`, ADRs 004 e 007 |
+| 8–11 | IaC: camadas bootstrap, foundation (rede e cluster) e workload (aplicação), cada uma com state próprio e `use_lockfile`; contrato entre as camadas; permissions boundary, tags | `infra/`, ADRs 004, 007 e 023 |
 | 11–14 | CI/CD: PR com plan comentado (role só leitura), deploy manual por ambiente (modelo do `eks-terraform`), aprovação no prod, plan salvo, smoke test e rollback | `.github/workflows/`, ADR 012 |
 | 14–17 | Observabilidade: logs JSON → metric filters testados no CI → alarmes com runbook → dashboard e SLO com burn rate | `metric-filters.json`, `check_metric_filters.py`, `slo.md` |
 | 17–19 | Resiliência e incidente: timeouts, retry, circuit breaker, `/health` independente; post-mortem simulado | `PartnerClient`, `runbook.md`, `postmortem-simulado.md` |
 | 19–20 | Custo e próximos passos: NAT domina o dev, ARM64, destruir o dev; JWT, HTTPS, blue/green | `custo-finops.md` |
 
-## Dez perguntas prováveis
+## Perguntas prováveis
 
 1. **Por que ECS Fargate e não EKS?** Um serviço só; EKS traria control plane pago, upgrades, controller de ALB e IRSA/Pod Identity sem nada que o case avalie. EKS faria sentido com muitos serviços, time de plataforma, GitOps/mesh/operadores ou portabilidade (ADR 002).
 2. **Como o token nunca vaza?** Terraform cria o segredo sem versão (nada no state/plan); valor gravado via `/dev/stdin`; só a task role lê, por ARN; roles do GitHub têm Deny de `GetSecretValue`; o formatter mascara cabeçalhos/Bearer/JWT/strings longas, com teste provando; gitleaks no CI e no pre-commit.
@@ -25,6 +25,7 @@
 8. **Por que retry não piora uma queda do parceiro?** No máximo 3 tentativas, só idempotente, só 5xx/timeout, backoff exponencial com jitter, e o circuit breaker por dentro do retry corta tudo quando a taxa de falha passa de 50%.
 9. **De onde vem o SLO de 99,5% e por que ele depende do parceiro?** 216 min de budget por mês; serviços em série multiplicam disponibilidade, então não dá para prometer mais que o parceiro. Burn rate 14,4x (1h e 5min) pagina, 6x (6h e 30min) abre ticket.
 10. **Onde está o dinheiro?** No dev, ~69% é NAT + ALB + IPv4 (fixo por hora). Ações: 1 NAT fora do prod, destruir o dev fora de uso, ARM64 (~20% no Fargate), retenção curta de logs. A região é `us-east-1` (ADR 022): ~40% mais barata que `sa-east-1`, ao custo de latência maior até o parceiro e dados fora do Brasil.
+11. **Por que separar foundation e workload?** Mesmo padrão do `eks-terraform`. A rede e o cluster mudam pouco; a aplicação muda a cada deploy. Com states separados, um deploy só do workload não planeja nem altera VPC, NAT ou cluster. Custo: ordem obrigatória (foundation antes no deploy, depois no destroy) e um contrato de saídas, conferido no CI por `scripts/check-layer-contract.sh` (ADR 023).
 
 ## Treino de incidente ao vivo: os três primeiros comandos
 
