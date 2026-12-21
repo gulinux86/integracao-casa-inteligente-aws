@@ -11,6 +11,6 @@ Provas de comportamentos que só uma execução real mostra (lista em [ARCHITECT
 
 ## Ainda sem evidência
 
-- **Aprovação do environment `prod`**: nenhum deploy em `prod` foi feito; o environment exige o revisor (ver a seção 6 de [2026-12-18-pipeline.md](2026-12-18-pipeline.md)).
+- **Environment `prod`**: não é provisionado, por decisão de custo. O código e o pipeline estão prontos e o environment exige o revisor (ver a seção 6 de [2026-12-18-pipeline.md](2026-12-18-pipeline.md)).
 - **Rollback executado pelo workflow**: exige um deploy com `/health` quebrado de propósito num branch de teste. Em 2026-12-17 o passo chegou a rodar por um falso negativo do smoke test, mas falhou porque a revisão anterior já estava inativa; as duas causas foram corrigidas (ver [progress.md](../progress.md)).
 - **Prints de tela** (aba Checks, comentário do plan, Code scanning): os dados equivalentes foram coletados pela API do GitHub e estão nos arquivos acima.
