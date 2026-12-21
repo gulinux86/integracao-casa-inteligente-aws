@@ -4,9 +4,10 @@
 
 ## 1. Ferramentas e fluxo
 
-- **Assistente**: Claude Code (modelo Claude Opus), num terminal Linux, sem credenciais AWS.
-- **Fluxo spec-driven com OpenSpec** (CLI 1.3.1): para cada uma das 7 mudanças, o assistente criou `proposal.md`, specs (requisitos com DEVE/SHALL e cenários QUANDO/ENTÃO), `design.md` e `tasks.md` em `openspec/changes/`, implementou, rodou as verificações, arquivou (`openspec archive`) e fez um commit local. As specs consolidadas ficam em `openspec/specs/`; o histórico, em `openspec/changes/archive/`.
-- **Instrução de entrada**: um briefing escrito pelo autor (contexto do case, critérios, requisitos RT01–RT12, regras rígidas, decisões já tomadas e a lista das 7 mudanças). O texto do case não foi copiado para o repositório.
+- **Assistente**: Claude Code (modelo Claude Opus), num terminal Linux. Nas mudanças 01 a 07, sem credenciais AWS. A partir da 08, com as credenciais do autor no terminal, usadas para aplicar o bootstrap, rodar `terraform plan` e conferir recursos na conta. Os ambientes só foram criados e destruídos pelos workflows, disparados pelo autor.
+- **Fluxo spec-driven com OpenSpec** (CLI 1.3.1): para cada uma das 11 mudanças, o assistente criou `proposal.md`, specs (requisitos com DEVE/SHALL e cenários QUANDO/ENTÃO), `design.md` e `tasks.md` em `openspec/changes/`, implementou, rodou as verificações, arquivou (`openspec archive`) e fez um commit local. As specs consolidadas ficam em `openspec/specs/`; o histórico, em `openspec/changes/archive/`.
+- **Instrução de entrada**: um briefing escrito pelo autor (contexto do case, critérios, requisitos RT01–RT12, regras rígidas, decisões já tomadas e a lista das 7 primeiras mudanças). As mudanças 08 a 11 e as correções seguintes saíram de pedidos do autor e de falhas encontradas nas execuções reais. O texto do case não foi copiado para o repositório.
+- **Entrega por PR**: a partir da mudança 08, cada mudança foi para um branch e um pull request, com os checks do CI; a `main` é protegida e os merges foram feitos pelo autor.
 
 ## 2. O que a IA fez, por mudança
 
@@ -19,6 +20,11 @@
 | 05 observabilidade | módulo observability, script dos metric filters, slo.md, ADRs 014–015 | `validate`, `checkov`, script contra logs reais |
 | 06 extras | WAF, API key, modelo de ameaças, ADRs 016–018 | `mvn verify` (38 testes), `validate`, `checkov`, `trivy` |
 | 07 docs | arquitetura, runbook, post-mortem, custo, este arquivo, notas de entrevista, ADRs 019–020, PDF | links, Mermaid, `make docs-pdf`, busca de marcadores pendentes |
+| 08 pipeline | workflows no modelo do repositório `eks-terraform` do autor (deploy por `workflow_dispatch`, environments `dev` e `prod`), `backend.hcl` por ambiente, trust OIDC por environment, ADR 021 | `actionlint`, `terraform plan` real do dev, trust conferido na AWS, `gitleaks` antes de tornar o repositório público |
+| 09 imagem | runtime distroless Debian 13 com JRE do `jlink`, teste de inicialização do contêiner no CI, gate do `trivy` em HIGH | `trivy image` no CI do PR (0 achados) |
+| 10 região | `us-east-1` e o formato imutável do `sub` do OIDC, ADR 022 (substitui o 003) | `terraform plan` real em `us-east-1`, Resource Groups Tagging API (nada em `sa-east-1`) |
+| 11 parceiro | chamada em `POST` com corpo JSON, stubs e testes no novo contrato | `mvn verify` (43 testes), smoke test com o token real |
+| depois da 11 | evidências em `docs/evidence/`, mascaramento do ID da conta nos workflows, correção do destroy (PRs #11 e #12), ajustes de documentação (PR #13) | execuções reais de deploy e destroy, varredura dos logs do Actions |
 
 ## 3. Correções que a própria IA fez durante a verificação
 
@@ -31,6 +37,18 @@ Registradas porque mostram onde a primeira versão estava errada e o que pegou o
 - **Política de deploy**: `s3:*` nos buckets de log do ALB apontado pelo `trivy config`; trocado por ações explícitas.
 - **Workflows**: um `run:` com `:` quebrava o YAML e havia avisos do shellcheck; corrigidos pelo `actionlint`.
 - **Porta 8080 ocupada** na máquina de desenvolvimento: compose passou a aceitar `SERVICE_PORT`.
+
+A partir da mudança 08, as execuções reais na AWS e no GitHub pegaram erros que as verificações locais não pegavam:
+
+- **Política de deploy**: passou do limite de 6.144 caracteres de uma política gerenciada no primeiro apply do bootstrap; dividida em duas.
+- **OIDC**: o primeiro deploy falhou com `Not authorized to perform sts:AssumeRoleWithWebIdentity`, porque o GitHub passou a usar um formato imutável no `sub`; o trust aceita os dois formatos.
+- **Imagem**: a contagem da mudança 07 estava errada (9 CVEs HIGH, não 0); a mudança 09 trocou a base.
+- **Permissões no primeiro deploy**: ações autorizadas no recurso "pai" ou sem suporte a tags (sub-rede, NAT, regras de SG, `PutCompositeAlarm`); conferidas no simulador do IAM e no CloudTrail.
+- **`/tmp` no Fargate**: o Tomcat não iniciava porque o volume nascia `root 0755`; o Dockerfile declara `VOLUME ["/tmp"]` e o teste do CI monta `/tmp` como volume.
+- **Smoke test e rollback**: o smoke test não esperava o fim do rollout e deu falso negativo; o rollback tentou voltar para uma task definition já inativa. Os dois passos foram corrigidos.
+- **Contrato do parceiro**: o serviço chamava a listagem em `GET`, por suposição; o parceiro respondeu 500 com o token real e a mudança 11 passou para `POST`.
+- **ID da conta**: aparecia em ARNs no comentário do `terraform plan` e nos logs do Actions; os workflows passaram a mascará-lo e os comentários e logs antigos foram apagados.
+- **Destroy**: parou ao desassociar o EIP do NAT (permissão autorizada sem as tags); repetido, recriou recursos pelo passo que desliga as proteções. Os recursos recriados foram apagados e o passo passou a abortar se o plan criaria algo.
 
 ## 4. Sugestões descartadas pela IA, com motivo
 
