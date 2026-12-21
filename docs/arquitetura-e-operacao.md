@@ -97,13 +97,66 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2 e credenciais de administrador no
    aws secretsmanager put-secret-value --secret-id <arn do segredo> --secret-string file:///dev/stdin
    ```
 
-5. **Teste**: `/health` responde 200; `/dispositivos` responde 401 sem `X-API-Key` e 200 com a chave.
+5. **Teste**: os procedimentos estão na seção 7.
 
-## 7. Troca do token
+## 7. Testes da API
 
-O token expira em no máximo 2 horas. A troca é manual, por decisão: gerar um token novo em Contas → Token Temporário e repetir o passo 4. Não precisa de deploy: a aplicação guarda o token em cache por 5 minutos e, ao receber 401 do parceiro, relê o segredo e repete a chamada uma vez. O alarme `upstream-unauthorized` avisa quando o token venceu. Procedimento completo em `docs/token-rotation.md`.
+Três níveis, do mais barato ao que usa a API real. Teste de carga, retry e timeout só contra o mock: o enunciado proíbe carga na API real da Casa Inteligente.
 
-## 8. Como destruir
+### 7.1 Automatizados, a cada pull request e deploy
+
+- `mvn -B verify`: 43 testes. Os de integração sobem um WireMock no lugar do parceiro e cobrem sucesso, lista vazia, 401 com releitura do token, 5xx com retry, timeout, circuit breaker e API key; os unitários cobrem, entre outros, o mascaramento de credenciais nos logs e o mapeamento dos erros. Cobertura mínima de 70% de linhas (JaCoCo).
+- Teste de inicialização do contêiner no CI, com as mesmas restrições da task (raiz somente leitura, sem capabilities): `/health` 200 e `/dispositivos` 503 sem parceiro.
+- Smoke test no fim do `terraform-deploy`: espera o rollout terminar, confere que a revisão em execução é a do plan, exige `/health` 200 e registra `/dispositivos` sem chave (401 esperado). Se falhar, o workflow faz rollback.
+
+### 7.2 Local, com o parceiro simulado (sem credencial real)
+
+Requer Docker. `make local-up` sobe o serviço e o WireMock; localmente a API key não é exigida e o token é falso. Para trocar o comportamento do parceiro, suba com `UPSTREAM_PATH`:
+
+```bash
+make local-up
+curl -i localhost:8080/health
+curl -i localhost:8080/dispositivos
+UPSTREAM_PATH=/cenarios/500/produtos/listar-dispositivos/v1 docker compose up -d   # troca o cenário
+make local-down
+```
+
+| Cenário (`UPSTREAM_PATH`) | Parceiro simulado | Resposta esperada do serviço |
+|---|---|---|
+| padrão | 200 com dispositivos fictícios | 200, corpo do parceiro sem alteração |
+| `/cenarios/vazio/...` | 200 `[]` | 200 `[]` |
+| `/cenarios/401/...` | 401 | relê o token e tenta uma vez; depois 502 `upstream-auth-failed` |
+| `/cenarios/500/...` | 500 | 3 tentativas com backoff; 503 `upstream-unavailable` com `Retry-After` |
+| `/cenarios/500/...`, repetido | 500 seguidos | circuit breaker abre: 503 `upstream-circuit-open` imediato por 30 s |
+| `/cenarios/lento/...` | 200 depois de 8 s | timeout de leitura de 5 s; 503 `upstream-unavailable` |
+
+Os erros seguem *problem details* (`application/problem+json`, campo `type` com `urn:casa-inteligente:problem:<tipo>`), e toda resposta traz `X-Request-Id`, que aparece nos logs.
+
+### 7.3 No ambiente AWS (dev), contra a API real
+
+Poucas chamadas manuais, uma de cada:
+
+```bash
+URL=$(terraform -chdir=infra/workload output -raw service_url)
+curl -i "$URL/health"                                            # 200 {"status":"UP"}
+curl -i "$URL/dispositivos"                                      # 401 unauthorized (sem chave)
+curl -i -H "X-API-Key: errada" "$URL/dispositivos"               # 401 unauthorized
+curl -i -H "X-API-Key: <chave do cofre>" "$URL/dispositivos"     # 200, dispositivos da conta de teste
+```
+
+| Situação | Resposta esperada | O que fazer |
+|---|---|---|
+| Segredo do token ainda sem valor | 503 `credential-unavailable` | gravar o token (seção 6, passo 4) |
+| Token expirado (até 2 h) | 502 `upstream-auth-failed` e alarme `upstream-unauthorized` | trocar o token (seção 8) |
+| API do parceiro fora ou lenta | 503 `upstream-unavailable` ou `upstream-circuit-open` | `docs/runbook.md`, cenário 2 |
+
+Para conferir nos logs (CloudWatch Logs Insights, log group `/casa-inteligente/dev/service`): `fields @timestamp, event, status, upstreamStatus, upstreamLatencyMs, requestId | sort @timestamp desc | limit 20`.
+
+## 8. Troca do token
+
+O token expira em no máximo 2 horas. A troca é manual, por decisão: gerar um token novo em Contas → Token Temporário e repetir o passo 4 da seção 6. Não precisa de deploy: a aplicação guarda o token em cache por 5 minutos e, ao receber 401 do parceiro, relê o segredo e repete a chamada uma vez. O alarme `upstream-unauthorized` avisa quando o token venceu. Procedimento completo em `docs/token-rotation.md`.
+
+## 9. Como destruir
 
 1. Actions → `terraform-destroy` → `environment: dev`, `layer: both`, `confirm: dev`. Destrói o workload e depois o foundation, e lista no resumo o que sobrou com a tag do ambiente.
 2. Para remover tudo, inclusive o bootstrap: esvaziar o bucket de state (com as versões), retirar o `prevent_destroy` do bucket e rodar `terraform -chdir=infra/bootstrap destroy`. Passo a passo em `docs/ARCHITECTURE.md`.
@@ -113,7 +166,7 @@ O token expira em no máximo 2 horas. A troca é manual, por decisão: gerar um 
    aws resourcegroupstaggingapi get-resources --tag-filters Key=project,Values=casa-inteligente
    ```
 
-## 9. Onde está o detalhe
+## 10. Onde está o detalhe
 
 | Tema | Documento |
 |---|---|
