@@ -61,8 +61,19 @@ A partir da mudança 08, as execuções reais na AWS e no GitHub pegaram erros q
 
 ## 5. Revisão humana (reservada ao autor)
 
-> Seção deixada em aberto de propósito, para o autor registrar a revisão real. Sugestão de itens: o que leu linha a linha, o que mudou depois da geração, decisões em que discordou da IA, comandos que rodou na própria conta AWS e evidências capturadas em `docs/evidence/`.
+> Decisões e revisões confirmadas pelo autor. A IA ajudou a redigir as linhas a partir das sessões; cada motivo é do autor.
 
 | Data | Arquivo ou mudança | O que o revisor fez | Motivo |
 |---|---|---|---|
+| 2026-12-17 | Orquestração (ADR 002) | Decidiu usar ECS Fargate em vez de EKS | Custo: o EKS cobra o control plane por cluster e traz mais trabalho de operação (upgrades, add-ons), sem ganho para um único serviço |
+| 2026-12-17 | Região (ADR 003 → ADR 022, mudança 10) | Discordou da região `sa-east-1` escolhida pela IA e pediu `us-east-1` antes do primeiro deploy | `sa-east-1` não era a região padrão da conta; `us-east-1` é a mesma dos outros projetos (como o `eks-terraform`) e reduz o custo estimado em cerca de 40%. Aceitou a latência maior até a API do parceiro |
+| 2026-12-17 | Pipeline (mudança 08, ADR 021) | Pediu que os workflows seguissem o modelo do repositório `eks-terraform` do autor: deploy só por `workflow_dispatch`, environments com revisor no `prod` | Padronizar com o que já usa |
+| 2026-12-17 | Conta AWS | Aplicou o bootstrap, disparou os deploys e destroys do dev na própria conta | A IA não tinha como criar o ambiente sem a conta do autor |
+| 2026-12-18 | Contrato do parceiro (mudança 11) | Com o token real, viu o parceiro responder 500; consultou a documentação do parceiro e confirmou `POST` com corpo JSON e validade de 2 h do token | O mock tinha sido escrito sobre uma suposição errada |
+| 2026-12-18 | Workflows e PRs #7 a #10 | Não aceitou o ID da conta no repositório: pediu o mascaramento nos workflows, a remoção dos comentários antigos e a exclusão dos logs com o ID | Repositório público expunha a conta |
+| 2026-12-18 | `docs/evidence/` | Capturou as evidências do pipeline, do smoke test e da AWS | Evidência de execução real |
+| 2026-12-20 | Escopo | Recusou extras sugeridos pela IA (plan de `prod`, teste de carga k6, renovação automática do token) | Fazer só o que o enunciado pede |
+| 2026-12-20 | `docs/token-rotation.md` | Corrigiu o caminho para Contas → Token Temporário e decidiu manter a troca do token manual | O token expira em no máximo 2 h; a troca manual facilita os testes, sem depender de um endpoint de renovação não verificado |
+| 2026-12-20 | Ambiente `prod` | Decidiu não provisionar o `prod` | Custo; o enunciado aceita plan e evidências no lugar do ambiente |
 | 2026-12-21 | Camadas do Terraform (mudança 12, ADR 023) | Discordou de rede e aplicação na mesma raiz e no mesmo state por ambiente (`infra/envs/<env>`, state `<env>/terraform.tfstate`, cluster dentro do `ecs-service`) e pediu a refatoração para `infra/foundation` (rede e cluster) e `infra/workload` (aplicação), cada uma com o próprio state, como no projeto `eks-terraform` do autor. Destruiu o dev antes, para não precisar migrar state | Manter o mesmo padrão do projeto `eks-terraform` |
+| sempre | Repositório | Manteve a `main` protegida e fez pessoalmente o merge de todos os PRs, depois dos checks | Revisão antes do merge |
