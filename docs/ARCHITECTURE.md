@@ -216,7 +216,7 @@ A região (`us-east-1`) fica fixa nos workflows e em `infra/<camada>/environment
 | 1 NAT no dev (ADR 008) | ~US$ 68/mês a menos | Saída depende de uma AZ no dev |
 | HTTP sem domínio (ADR 009) | Funciona sem domínio | Tráfego cliente → ALB sem TLS até haver certificado |
 | Segredo lido em runtime (ADR 010) | Troca sem deploy; valor fora do state | Chamada paga ao Secrets Manager (com cache) |
-| Rolling + smoke test em vez de blue/green (ADRs 012 e 018) | Terraform continua dono do service | Sem troca atômica nem canário |
+| Rolling + smoke test em vez de blue/green (ADRs 012 e 018) | Sem segundo target group, listener rules nem mudança no IAM do bootstrap | Sem troca atômica, teste antes da troca nem canário |
 | API key na aplicação (ADR 016) | Simples, sem serviço extra | Chave compartilhada; JWT seria melhor |
 | Metric filters em vez de SDK de métricas (ADR 015) | Sem dependência nem chamadas pagas | Formato do log vira contrato |
 | `us-east-1` (ADR 022) | ~40% mais barato que `sa-east-1`; mesma região dos outros projetos da conta | Latência maior até a API brasileira do parceiro; dados fora do Brasil |
@@ -322,7 +322,7 @@ Pré-requisitos: Terraform >= 1.10, AWS CLI v2, Docker, credenciais AWS de admin
 | RT12 runbook e post-mortem simulado | construído | [runbook.md](runbook.md), [postmortem-simulado.md](postmortem-simulado.md) |
 | Segurança de deploy (rolling + circuit breaker + smoke test + rollback) | construído | `terraform-deploy.yml`, ADR 012 |
 | RT08 WAF com rate limit e API key | construído | módulo `waf`, `ApiKeyFilter` (ADRs 016, 017) |
-| RT07 blue/green com CodeDeploy | **não construído**: complexidade sem ganho para 1–2 tasks; caminho de migração | ADR 018 |
+| RT07 blue/green ou canary | **em parte**: rollback automático (circuit breaker, smoke test, workflow), sem troca blue/green; o nativo do ECS seria o caminho, com ganho pequeno para 1–2 tasks | ADRs 012 e 018 |
 | Tracing OpenTelemetry/X-Ray | **não construído**: custo do sidecar e um único salto; correlação por logs | ADR 014 |
 | HTTPS | **condicional**: pronto, depende de domínio e certificado | ADR 009 |
 | Fargate ARM64 | **preparado, não ativado**: falta build multi-arquitetura no CI | [custo-finops.md](custo-finops.md) |

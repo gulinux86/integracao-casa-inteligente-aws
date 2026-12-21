@@ -49,6 +49,7 @@ A partir da mudança 08, as execuções reais na AWS e no GitHub pegaram erros q
 - **Smoke test e rollback**: o smoke test não esperava o fim do rollout e deu falso negativo; o rollback tentou voltar para uma task definition já inativa. Os dois passos foram corrigidos.
 - **Contrato do parceiro**: o serviço chamava a listagem em `GET`, por suposição; o parceiro respondeu 500 com o token real e a mudança 11 passou para `POST`.
 - **ID da conta**: aparecia em ARNs no comentário do `terraform plan` e nos logs do Actions; os workflows passaram a mascará-lo e os comentários e logs antigos foram apagados.
+- **ADR 018 desatualizado**: a IA escreveu o ADR em 2026-12-17 comparando o rolling só com o blue/green do CodeDeploy, sem considerar o blue/green nativo do ECS (lançado em 2025). Em 2026-12-21, a pedido do autor, a documentação atual da AWS e do provider Terraform foi conferida: o principal motivo do ADR (o Terraform perde o controle do service) só vale para o CodeDeploy. O ADR foi revisado, com fontes, e a decisão de não implementar foi mantida por outros motivos.
 - **Bloco `check` na mudança 12**: a primeira versão usava um bloco `check` para recusar um state do foundation de outro ambiente; na revisão, a IA notou que `check` só gera aviso e trocou por um `postcondition` no `terraform_remote_state`, que reprova o plan.
 - **Destroy**: parou ao desassociar o EIP do NAT (permissão autorizada sem as tags); repetido, recriou recursos pelo passo que desliga as proteções. Os recursos recriados foram apagados e o passo passou a abortar se o plan criaria algo.
 

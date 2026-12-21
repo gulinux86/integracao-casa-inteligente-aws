@@ -21,7 +21,7 @@ Formato: contexto, decisão, alternativas consideradas, consequências. Status p
 | [015](015-metricas-por-metric-filters.md) | Métricas da aplicação via metric filters nos logs | aceito |
 | [016](016-api-key-na-aplicacao.md) | API key validada na aplicação | aceito |
 | [017](017-waf-por-ambiente.md) | AWS WAF por variável (prod sim, dev não) | aceito |
-| [018](018-blue-green-nao-implementado.md) | Blue/green com CodeDeploy não implementado | aceito |
+| [018](018-blue-green-nao-implementado.md) | Blue/green não implementado (nativo do ECS ou CodeDeploy) | aceito (revisado em 2026-12-21) |
 | [019](019-ambientes-dev-e-prod.md) | Ambientes dev e prod como raízes separadas | aceito |
 | [020](020-idioma.md) | Documentação em português, código em inglês | aceito |
 | [021](021-pipeline-modelo-eks-terraform.md) | Pipeline no modelo do `eks-terraform`: deploy manual por ambiente | aceito |
