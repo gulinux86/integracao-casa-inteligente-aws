@@ -42,20 +42,40 @@ O workload só lê as saídas do foundation (`terraform_remote_state`); um scrip
 
 ## 5. Principais decisões
 
-| Decisão | Por quê | Custo aceito | ADR |
-|---|---|---|---|
-| ECS Fargate em vez de EKS | um serviço só; sem control plane pago nem cluster para operar | menos portabilidade | 002 |
-| Região `us-east-1` | região padrão da conta; ~40% mais barato que `sa-east-1` | latência maior até o parceiro | 022 |
-| Camadas `foundation` e `workload`, cada uma com state próprio | menor *blast radius* (deploy da aplicação não toca rede nem cluster), manutenção mais fácil, plans menores e locks independentes; mesmo padrão do `eks-terraform` | dois states e ordem de apply/destroy | 023 |
-| Segredo sem valor no Terraform, lido em runtime | token fora do state; troca sem deploy | chamada ao Secrets Manager (com cache de 5 min) | 010 |
-| Deploy rolling com circuit breaker, smoke test e rollback | Terraform continua dono do service | sem blue/green nem canário | 012, 018 |
-| `/health` sem chamar o parceiro | queda do parceiro não recicla as tasks | `/health` não mede a dependência | 011 |
-| Métricas por metric filters nos logs | sem SDK nem chamadas pagas; padrões testados no CI | formato do log vira contrato | 015 |
-| API key na aplicação, WAF só no prod | simples; WAF tem custo fixo | chave compartilhada; dev sem WAF | 016, 017 |
-| 1 NAT no dev, `prod` não provisionado | custo | saída do dev em uma AZ; prod só com plan | 008, 019 |
-| Tracing distribuído não implementado | um único salto; correlação por `requestId` | sem trace entre serviços | 014 |
+Organizadas pelos eixos de avaliação do case. Cada uma tem um ADR em `docs/adr/`, com as alternativas descartadas. **[autor]** marca as decisões tomadas pelo autor na revisão; as demais foram propostas pela IA e revisadas pelo autor.
 
-Estimativa mensal em `us-east-1`: **dev ~US$ 92** e **prod ~US$ 162**, dominados por NAT, ALB e IPv4. Por isso o dev é destruído fora de uso.
+### Infraestrutura e arquitetura
+
+- **ECS Fargate em vez de EKS** [autor] (ADR 002). Um serviço só: sem control plane pago, upgrades nem add-ons. *Trade-off*: menos portabilidade; EKS faria sentido com muitos serviços e um time de plataforma.
+- **Camadas `foundation` e `workload`, cada uma com state próprio** [autor] (ADR 023). Menor *blast radius*: um deploy da aplicação não toca rede nem cluster. Manutenção mais fácil, plans menores e locks independentes. *Trade-off*: ordem obrigatória de apply e destroy, e um contrato de saídas conferido no CI.
+- **State no S3 com lock nativo** (ADR 004). Versionado, criptografado, sem tabela DynamoDB. O bootstrap tem state local para não depender do bucket que ele mesmo cria.
+- **Região `us-east-1`** [autor] (ADR 022). Região padrão da conta e ~40% mais barata que `sa-east-1`. *Trade-off*: latência maior até a API do parceiro e dados fora do Brasil.
+- **Tasks privadas em 2 AZs; 1 NAT no dev, 1 por AZ no prod** (ADR 008). *Trade-off*: no dev, a saída para a internet depende de uma AZ.
+
+### Segurança
+
+- **Token como segredo sem valor no Terraform, lido em runtime** (ADR 010). Nunca aparece no state, no plan, na imagem, no repositório nem no pipeline; a troca não exige deploy. *Trade-off*: chamada paga ao Secrets Manager, com cache de 5 minutos.
+- **OIDC sem chaves AWS, roles separadas e permissions boundary** (ADR 007). A role de plan só lê; a de deploy só é emitida para jobs presos a um environment e só cria recursos do projeto, sempre com o boundary.
+- **Imagem distroless, não-root e com raiz somente leitura** (ADRs 006 e 013). O scan da imagem reprova o pipeline em HIGH ou CRITICAL.
+- **API key na aplicação; WAF só no prod** (ADRs 016 e 017). *Trade-off*: chave compartilhada (JWT seria melhor); dev sem WAF por custo.
+
+### CI/CD
+
+- **Deploy só manual, por ambiente e camada, com plan salvo e aprovação no prod** [autor] (ADR 021). Nada aplica no merge; mesmo modelo do `eks-terraform`.
+- **Rolling com circuit breaker, smoke test e rollback, em vez de blue/green** (ADRs 012 e 018). *Trade-off*: sem troca atômica nem canário.
+
+### Observabilidade e confiabilidade
+
+- **`/health` sem chamar o parceiro** (ADR 011). Uma queda do parceiro não faz o ALB reciclar as tasks em loop.
+- **Timeout, retry com backoff e jitter e circuit breaker** (ADR 005). Protege o serviço e o parceiro quando a API está lenta ou fora.
+- **Métricas por metric filters nos logs JSON** (ADR 015). Sem SDK nem chamadas pagas. *Trade-off*: o formato do log vira contrato, testado no CI.
+- **Tracing distribuído não implementado** (ADR 014). Há um único salto; a correlação é por `requestId`.
+
+### Custo e escopo
+
+- **`prod` não provisionado e dev destruído fora de uso** [autor] (ADR 019). Estimativa mensal em `us-east-1`: dev ~US$ 92 e prod ~US$ 162, dominados por NAT, ALB e IPv4. O enunciado aceita plan com evidências no lugar do ambiente.
+- **Troca do token manual** [autor]. O token dura até 2 horas; a troca manual facilita os testes, sem depender de um endpoint de renovação não verificado.
+- **Só o que o enunciado pede** [autor]. Mínimos RT01–RT05 completos; extras RT06, RT08, RT10, RT11 e RT12 entregues; RT07 e RT09 em parte (sem blue/green e sem tracing).
 
 ## 6. Como subir
 
