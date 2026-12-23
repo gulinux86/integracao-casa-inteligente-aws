@@ -1,4 +1,4 @@
-# Achados aceitos do checkov e do trivy config
+# Achados aceitos do checkov, do trivy config e do trivy image
 
 Resultado em 2026-12-17: `checkov -d infra --framework terraform` → **307 aprovados, 0 reprovados, 55 suprimidos** (contagem por instância de módulo: dev e prod contam separado). `trivy config --severity CRITICAL,HIGH` → **0 achados** depois das exceções de `.trivyignore.yaml`.
 
@@ -23,3 +23,11 @@ Cada supressão está no próprio recurso (`# checkov:skip=<ID>: <motivo>`). Tab
 | CKV_AWS_144, CKV_AWS_18, CKV2_AWS_62 | Bucket de state | Replicação, access logs e notificações não se pagam aqui; versionamento + `prevent_destroy` + CloudTrail cobrem recuperação e auditoria. | Ambiente regulado |
 | CKV_AWS_144, CKV_AWS_145, CKV_AWS_18, CKV2_AWS_62, CKV_AWS_21 | Bucket de access logs do ALB | Access logs do ALB só aceitam SSE-S3; logs expiram por lifecycle; replicar ou versionar só aumentaria custo. | — |
 | CKV_AWS_26 / trivy AWS-0095 | Tópico SNS dos alarmes sem criptografia | O CloudWatch não consegue publicar em tópico cifrado com a chave gerenciada `aws/sns` (a política dessa chave não autoriza o serviço). As mensagens só têm nome e estado do alarme. | Mensagens com dado sensível: CMK com política para `cloudwatch.amazonaws.com` |
+
+## CVEs aceitas na imagem (`trivy image`)
+
+O gate da imagem reprova em HIGH ou CRITICAL. Uma CVE só é aceita com justificativa e **data de expiração** em `.trivyignore.yaml`: ao expirar, o pipeline volta a reprovar e a decisão é revista. As aceitas continuam visíveis no relatório do CI (`--show-suppressed`).
+
+| CVE | Pacote | Por que foi aceita | Expira | O que mudaria a decisão |
+|---|---|---|---|---|
+| CVE-2026-146838 (HIGH) | `libc6` 2.41-12+deb13u6, da base `distroless/cc-debian13` | Apareceu em 2026-12-23 e barrou o deploy. Sem correção no Debian 13 (o tracker marca `<no-dsa>`, *Minor issue*), e a imagem base mais nova tem o mesmo pacote. O estouro só ocorre ao converter texto no charset CP1255, usado apenas pelo locale `yi_US`; a imagem não tem locales e a JVM converte charsets sem as funções afetadas. | 2027-01-22 | Correção publicada no Debian 13 (atualizar o digest da base) ou indício de exploração sem o locale |

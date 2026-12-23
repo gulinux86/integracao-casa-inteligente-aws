@@ -49,8 +49,8 @@ scan-iac: ## checkov + trivy config
 	trivy config --exit-code 1 --severity CRITICAL,HIGH --skip-dirs '**/.terraform' --ignorefile .trivyignore.yaml .
 
 scan-image: image ## trivy image (falha em CRITICAL)
-	trivy image --severity HIGH,CRITICAL --exit-code 0 $(IMAGE)
-	trivy image --severity CRITICAL --exit-code 1 $(IMAGE)
+	trivy image --ignorefile .trivyignore.yaml --show-suppressed --severity HIGH,CRITICAL --exit-code 0 $(IMAGE)
+	trivy image --ignorefile .trivyignore.yaml --severity CRITICAL --exit-code 1 $(IMAGE)
 
 scan-secrets: ## gitleaks no repositório
 	$(GITLEAKS) detect --source /work --no-banner --redact
