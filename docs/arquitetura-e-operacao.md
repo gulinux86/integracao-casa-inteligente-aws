@@ -56,7 +56,7 @@ Organizadas pelos eixos de avaliação do case. Cada uma tem um ADR em `docs/adr
 
 - **Token como segredo sem valor no Terraform, lido em runtime** (ADR 010). Nunca aparece no state, no plan, na imagem, no repositório nem no pipeline; a troca não exige deploy. *Trade-off*: chamada paga ao Secrets Manager, com cache de 5 minutos.
 - **OIDC sem chaves AWS, roles separadas e permissions boundary** (ADR 007). A role de plan só lê; a de deploy só é emitida para jobs presos a um environment e só cria recursos do projeto, sempre com o boundary.
-- **Imagem distroless, não-root e com raiz somente leitura** (ADRs 006 e 013). O scan da imagem reprova o pipeline em HIGH ou CRITICAL.
+- **Imagem distroless, não-root e com raiz somente leitura** (ADRs 006 e 013). O scan da imagem reprova o pipeline em HIGH ou CRITICAL; exceção só com justificativa e prazo (`.trivyignore.yaml`, `docs/checkov-findings.md`).
 - **API key na aplicação; WAF só no prod** (ADRs 016 e 017). *Trade-off*: chave compartilhada (JWT seria melhor); dev sem WAF por custo.
 
 ### CI/CD

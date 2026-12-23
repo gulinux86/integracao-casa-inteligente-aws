@@ -16,3 +16,13 @@ misconfigurations:
     paths:
       - "infra/workload/modules/observability/main.tf"
     statement: "O CloudWatch não publica em tópico cifrado com a chave gerenciada aws/sns; mensagens de alarme não têm dado sensível. CMK dedicada custaria por mês."
+
+# Vulnerabilidades aceitas na imagem, sempre com prazo: ao expirar, o trivy volta a reprovar.
+vulnerabilities:
+  - id: CVE-2026-146838
+    expired_at: 2027-01-22
+    statement: >-
+      glibc (libc6 2.41-12+deb13u6) da base distroless cc-debian13. Sem correção no Debian 13
+      (tracker: <no-dsa>, Minor issue); a imagem base mais nova tem o mesmo pacote. O estouro só
+      ocorre ao converter texto no charset CP1255, usado apenas pelo locale yi_US: a imagem não tem
+      locales e a JVM converte charsets sem as funções afetadas. Revisar em 2027-01-22.
