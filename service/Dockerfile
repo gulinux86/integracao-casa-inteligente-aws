@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests \
 # jdk.management pelo Actuator e pelas métricas de contêiner; jdk.crypto.ec pelo TLS com
 # curvas elípticas (AWS e parceiro). Módulo faltando aparece no teste de inicialização do
 # CI (ci.yml, job "Imagem e scan").
-FROM eclipse-temurin:21-jdk-noble@sha256:a14f6874e06bff96fbb3eba067a30fdb3581cf6ec59e1666b0e32b8635242138 AS jre
+FROM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630 AS jre
 RUN jlink \
       --add-modules java.base,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.security.jgss,java.sql,java.xml,jdk.crypto.ec,jdk.management,jdk.unsupported,jdk.zipfs \
       --strip-debug --no-header-files --no-man-pages --compress=zip-6 \
